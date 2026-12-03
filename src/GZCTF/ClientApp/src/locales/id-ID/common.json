@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "Tolong cek inputanmu",
+    "copy_failed": "Gagal menyalin, silakan pilih teks dan salin secara manual",
     "empty": "Konten tidak boleh kosong",
     "encountered": "Terjadi suatu kesalahan",
     "encryption_failed": {

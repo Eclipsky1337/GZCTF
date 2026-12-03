@@ -13,7 +13,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core'
-import { useClipboard, useInputState } from '@mantine/hooks'
+import { useInputState } from '@mantine/hooks'
 import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import {
@@ -34,6 +34,7 @@ import { AdminPage } from '@Components/admin/AdminPage'
 import { UserEditModal, RoleColorMap } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useArrayResponse } from '@Hooks/useArrayResponse'
+import { useClipboard } from '@Hooks/useClipboard'
 import { useUser } from '@Hooks/useUser'
 import api, { Role, UserInfoModel } from '@Api'
 import tableClasses from '@Styles/Table.module.css'
@@ -144,8 +145,8 @@ const Users: FC = () => {
               {res.data}
             </Text>
             <Button
-              onClick={() => {
-                clipboard.copy(res.data)
+              onClick={async () => {
+                if (!(await clipboard.copy(res.data))) return
                 showNotification({
                   message: t('admin.notification.users.password_copied'),
                   color: 'teal',

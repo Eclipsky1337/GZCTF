@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "請檢查輸入",
+    "copy_failed": "複製失敗，請手動選取內容後複製",
     "empty": "內容不能為空",
     "encountered": "遇到了問題",
     "encryption_failed": {

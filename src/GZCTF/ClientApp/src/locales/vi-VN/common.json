@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "Vui lòng kiểm tra đầu vào của bạn",
+    "copy_failed": "Sao chép thất bại, vui lòng chọn văn bản và sao chép thủ công",
     "empty": "Nội dung không thể để trống",
     "encountered": "Đã xảy ra lỗi",
     "encryption_failed": {

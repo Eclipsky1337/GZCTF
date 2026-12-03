@@ -1,5 +1,4 @@
 import { Box, Button, Center, ScrollArea, Stack, Text, Title } from '@mantine/core'
-import { useClipboard } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -10,6 +9,7 @@ import { DivisionCard } from '@Components/admin/DivisionCard'
 import { DivisionEditDrawer } from '@Components/admin/DivisionEditDrawer'
 import { WithGameEditTab } from '@Components/admin/WithGameEditTab'
 import { showErrorMsg } from '@Utils/Shared'
+import { useClipboard } from '@Hooks/useClipboard'
 import { useEditChallenges } from '@Hooks/useEdit'
 import { useAdminDivisions } from '@Hooks/useGame'
 import api, { Division } from '@Api'
@@ -55,22 +55,13 @@ const GameDivisionManagement: FC = () => {
     [divisions]
   )
 
-  const handleCopyInviteCode = (code: string) => {
-    if (!code) return
-    try {
-      clipboard.copy(code)
-      showNotification({
-        color: 'teal',
-        message: t('admin.notification.games.divisions.invite_copied'),
-        icon: <Icon path={mdiCheck} size={1} />,
-      })
-    } catch {
-      showNotification({
-        color: 'red',
-        message: t('common.error.try_later'),
-        icon: <Icon path={mdiClose} size={1} />,
-      })
-    }
+  const handleCopyInviteCode = async (code: string) => {
+    if (!code || !(await clipboard.copy(code))) return
+    showNotification({
+      color: 'teal',
+      message: t('admin.notification.games.divisions.invite_copied'),
+      icon: <Icon path={mdiCheck} size={1} />,
+    })
   }
 
   const handleDivisionSaved = (division: Division) => {

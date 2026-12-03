@@ -19,7 +19,6 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { Dropzone } from '@mantine/dropzone'
-import { useClipboard } from '@mantine/hooks'
 import { useModals } from '@mantine/modals'
 import { notifications, showNotification, updateNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose, mdiRefresh, mdiStar } from '@mdi/js'
@@ -28,6 +27,7 @@ import { FC, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
 import { IMAGE_MIME_TYPES } from '@Utils/Shared'
+import { useClipboard } from '@Hooks/useClipboard'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { TeamInfoModel, TeamUserInfoModel } from '@Api'
 import misc from '@Styles/Misc.module.css'
@@ -362,8 +362,8 @@ export const TeamEditModal: FC<TeamEditModalProps> = (props) => {
             }
             value={inviteCode}
             placeholder="loading..."
-            onClick={() => {
-              clipboard.copy(inviteCode)
+            onClick={async () => {
+              if (!(await clipboard.copy(inviteCode))) return
               showNotification({
                 color: 'teal',
                 message: t('team.notification.invite_code.copied'),

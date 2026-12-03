@@ -1,5 +1,4 @@
 import { ActionIcon, Anchor, Button, Divider, Group, Stack, Text, TextInput, Tooltip } from '@mantine/core'
-import { useClipboard } from '@mantine/hooks'
 import { useDebouncedCallback, useDebouncedState } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
@@ -18,6 +17,7 @@ import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HandleWsrxError, useWsrx } from '@Components/WsrxProvider'
 import { getProxyUrl as getProxyEntry } from '@Utils/Shared'
+import { useClipboard } from '@Hooks/useClipboard'
 import { useConfig } from '@Hooks/useConfig'
 import { ClientFlagContext, ContainerPortMappingType } from '@Api'
 import classes from '@Styles/InstanceEntry.module.css'
@@ -165,8 +165,8 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
   const entry = useLocal ? localEntry : originalEntry
   const entryIsWss = isPlatformProxy && !useLocal
 
-  const onCopyEntry = () => {
-    clipBoard.copy(entry)
+  const onCopyEntry = async () => {
+    if (!(await clipBoard.copy(entry))) return
 
     showNotification({
       color: 'teal',

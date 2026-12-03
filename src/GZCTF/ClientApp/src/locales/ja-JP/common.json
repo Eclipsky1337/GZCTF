@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "入力内容を確認してください",
+    "copy_failed": "コピーに失敗しました。テキストを選択して手動でコピーしてください",
     "empty": "内容は空にできません",
     "encountered": "エラーが発生しました",
     "encryption_failed": {

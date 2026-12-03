@@ -47,15 +47,17 @@ const ITEM_COUNT_PER_PAGE = 30
 const HILL_WIDTH = 140
 const LEGEND_STATUSES = ['Ok', 'Mumble', 'Offline']
 
-// Pinned columns: overall rank, division rank, team, ticks, total
-const Widths = [44, 44, 150, 56, 64]
-const Lefts = Widths.reduce(
-  (acc, cur) => {
-    acc.push(acc[acc.length - 1] + cur)
-    return acc
-  },
-  [0]
-)
+// Pinned columns: overall rank, division rank, team, ticks (Classic hills only), total
+const TEAM_WIDTH = 150
+const pinnedWidths = (withTicks: boolean) => (withTicks ? [44, 44, TEAM_WIDTH, 56, 64] : [44, 44, TEAM_WIDTH, 64])
+const offsetsOf = (widths: number[]) =>
+  widths.reduce(
+    (acc, cur) => {
+      acc.push(acc[acc.length - 1] + cur)
+      return acc
+    },
+    [0]
+  )
 
 const totalTicks = (row: KoHTeamScoreRow) => row.hills.reduce((sum, hill) => sum + hill.ticksHeld, 0)
 
@@ -97,13 +99,13 @@ const TickIndicator: FC<{ round: number; endsAt?: string | null; tickSeconds: nu
   )
 }
 
-const HiddenCols: FC = () => (
+const HiddenCols: FC<{ widths: number[]; lefts: number[] }> = ({ widths, lefts }) => (
   <>
-    {Widths.map((width, idx) => (
+    {widths.map((width, idx) => (
       <Table.Th
         key={idx}
         className={classes.left}
-        style={{ left: Lefts[idx], width, minWidth: width, maxWidth: width }}
+        style={{ left: lefts[idx], width, minWidth: width, maxWidth: width }}
       >
         &nbsp;
       </Table.Th>
@@ -144,7 +146,13 @@ const HillCell: FC<{ hill: KoHScoreboardHill; row: KoHTeamScoreRow }> = ({ hill,
     return (
       <Table.Td className={cx(classes.mono, classes.groupStart)}>
         <Tooltip label={hill.lastReportAt ? dayjs(hill.lastReportAt).format('L LTS') : '-'} withinPortal>
-          <Text size="xs" c={net < 0 ? 'red' : 'teal'} className={misc.ffmono} fw={700} ta="center">
+          <Text
+            size="xs"
+            c={net < 0 ? 'red' : net > 0 ? 'teal' : 'dimmed'}
+            className={misc.ffmono}
+            fw={700}
+            ta="center"
+          >
             {net.toLocaleString('en-US', { maximumFractionDigits: 4, useGrouping: false })}
           </Text>
         </Tooltip>
@@ -214,6 +222,10 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
   const { finished } = getGameStatus(game)
   const myTeamName = game?.teamName ?? null
   const hasClassic = scoreboard?.hills.some((hill) => hill.koHMode === 'Classic') ?? false
+  // Ticks only count Classic holds, so the column is meaningless on Game-only boards
+  const widths = pinnedWidths(hasClassic)
+  const lefts = offsetsOf(widths)
+  const totalCol = widths.length - 1
 
   const [activePage, setPage] = useState(1)
   const [division, setDivision] = useState<string | null>(null)
@@ -289,7 +301,7 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
     t('game.label.score_table.rank_total'),
     t('game.label.score_table.rank_division'),
     t('common.label.team'),
-    t('game.content.koh.ticks'),
+    ...(hasClassic ? [t('game.content.koh.ticks')] : []),
     t('game.content.koh.total'),
   ]
 
@@ -346,7 +358,7 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
             <Table className={classes.table}>
               <Table.Thead className={classes.thead}>
                 <Table.Tr className={misc.noBorder}>
-                  <HiddenCols />
+                  <HiddenCols widths={widths} lefts={lefts} />
                   {hillGroups.map((group) => {
                     const cate = categoryLabelMap.get(group.category)
                     return (
@@ -371,7 +383,7 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
                   <Table.Th rowSpan={3} aria-hidden />
                 </Table.Tr>
                 <Table.Tr className={misc.noBorder}>
-                  <HiddenCols />
+                  <HiddenCols widths={widths} lefts={lefts} />
                   {scoreboard.hills.map((hill) => (
                     <Table.Th
                       key={hill.challengeId}
@@ -404,7 +416,7 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
                 </Table.Tr>
                 <Table.Tr>
                   {pinnedHeaders.map((header, idx) => (
-                    <Table.Th key={idx} className={cx(classes.left, classes.header)} style={{ left: Lefts[idx] }}>
+                    <Table.Th key={idx} className={cx(classes.left, classes.header)} style={{ left: lefts[idx] }}>
                       {header}
                     </Table.Th>
                   ))}
@@ -470,25 +482,25 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
                           : undefined
                       }
                     >
-                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: Lefts[0] }}>
+                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: lefts[0] }}>
                         {row.rank}
                       </Table.Td>
-                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: Lefts[1] }}>
+                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: lefts[1] }}>
                         {allRank ? row.rank : base + idx + 1}
                       </Table.Td>
-                      <Table.Td className={classes.left} style={{ left: Lefts[2] }}>
+                      <Table.Td className={classes.left} style={{ left: lefts[2] }}>
                         <Group
                           justify="left"
                           gap={5}
                           wrap="nowrap"
-                          maw={Widths[2] - 10}
+                          maw={TEAM_WIDTH - 10}
                           className={classes.pointer}
                           onClick={openDetail}
                         >
                           <Avatar alt="avatar" src={row.avatar} radius="xl" size={30} color={theme.primaryColor}>
                             {row.teamName.slice(0, 1)}
                           </Avatar>
-                          <Stack gap={0} h="2.5rem" justify="center" w={Widths[2] - 45}>
+                          <Stack gap={0} h="2.5rem" justify="center" w={TEAM_WIDTH - 45}>
                             <ScrollingText size="sm" text={row.teamName} />
                             {!!row.division && (
                               <Text size="xs" c="dimmed" ta="start" truncate className={classes.text}>
@@ -498,10 +510,12 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
                           </Stack>
                         </Group>
                       </Table.Td>
-                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: Lefts[3] }}>
-                        {totalTicks(row)}
-                      </Table.Td>
-                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: Lefts[4] }}>
+                      {hasClassic && (
+                        <Table.Td className={cx(classes.mono, classes.left)} style={{ left: lefts[3] }}>
+                          {totalTicks(row)}
+                        </Table.Td>
+                      )}
+                      <Table.Td className={cx(classes.mono, classes.left)} style={{ left: lefts[totalCol] }}>
                         {row.total.toLocaleString('en-US', { maximumFractionDigits: 4, useGrouping: false })}
                       </Table.Td>
                       {scoreboard.hills.map((hill) => (

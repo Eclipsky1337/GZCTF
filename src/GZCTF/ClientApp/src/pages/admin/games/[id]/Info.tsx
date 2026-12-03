@@ -16,7 +16,7 @@ import {
 } from '@mantine/core'
 import { DateTimePicker } from '@mantine/dates'
 import { Dropzone } from '@mantine/dropzone'
-import { useClipboard, useInputState } from '@mantine/hooks'
+import { useInputState } from '@mantine/hooks'
 import { useModals } from '@mantine/modals'
 import { notifications, showNotification, updateNotification } from '@mantine/notifications'
 import {
@@ -39,6 +39,7 @@ import { WithGameEditTab } from '@Components/admin/WithGameEditTab'
 import { downloadBlob } from '@Utils/ApiHelper'
 import { getInputNumber, randomInviteCode, showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
 import { IMAGE_MIME_TYPES } from '@Utils/Shared'
+import { useClipboard } from '@Hooks/useClipboard'
 import { useAdminGame } from '@Hooks/useGame'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { GameInfoModel } from '@Api'
@@ -172,8 +173,8 @@ const GameInfoEdit: FC = () => {
     }
   }
 
-  const onCopyPublicKey = () => {
-    clipboard.copy(game?.publicKey || '')
+  const onCopyPublicKey = async () => {
+    if (!(await clipboard.copy(game?.publicKey || ''))) return
     showNotification({
       color: 'teal',
       message: t('admin.notification.games.info.public_key_copied'),

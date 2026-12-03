@@ -1,11 +1,11 @@
 import { ActionIcon, Card, Group, Input, SimpleGrid, Stack, Text } from '@mantine/core'
-import { useClipboard } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiDeleteOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDisplayInputStyles } from '@Utils/ThemeOverride'
+import { useClipboard } from '@Hooks/useClipboard'
 import { Attachment, FlagInfoModel } from '@Api'
 
 interface FlagCardProps {
@@ -31,8 +31,8 @@ const FlagCard: FC<FlagCardProps> = ({ flag, onDelete, unifiedAttachment }) => {
             w="100%"
             size="md"
             readOnly
-            onClick={() => {
-              clipboard.copy(flag.flag)
+            onClick={async () => {
+              if (!(await clipboard.copy(flag.flag))) return
               showNotification({
                 message: t('admin.notification.games.challenges.flag.copied'),
                 color: 'teal',

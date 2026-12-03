@@ -1,23 +1,11 @@
-import {
-  Accordion,
-  Badge,
-  Button,
-  Code,
-  CopyButton,
-  Group,
-  List,
-  Modal,
-  ModalProps,
-  Stack,
-  Table,
-  Text,
-} from '@mantine/core'
+import { Accordion, Badge, Button, Code, Group, List, Modal, ModalProps, Stack, Table, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { mdiBookOpenVariantOutline, mdiContentCopy, mdiCounter, mdiCrown, mdiRefresh } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
+import { CopyButton } from '@Components/CopyButton'
 import { Copyable, kohStatusColor } from '@Components/KoHChallengePanel'
 import { useGameTeamInfo, useKoHScoreboard } from '@Hooks/useGame'
 import api, { ChallengeType, KoHMode } from '@Api'

@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "Bitte überprüfen Sie Ihre Eingabe",
+    "copy_failed": "Kopieren fehlgeschlagen, bitte markieren und manuell kopieren",
     "empty": "Inhalt darf nicht leer sein",
     "encountered": "Ein Fehler ist aufgetreten",
     "encryption_failed": {

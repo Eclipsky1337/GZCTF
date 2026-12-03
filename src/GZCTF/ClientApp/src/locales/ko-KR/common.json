@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "잘못된 입력입니다",
+    "copy_failed": "복사에 실패했습니다. 텍스트를 선택해 직접 복사해 주세요",
     "empty": "내용이 반드시 입력되어야 합니다",
     "encountered": "에러가 발생했습니다",
     "encryption_failed": {

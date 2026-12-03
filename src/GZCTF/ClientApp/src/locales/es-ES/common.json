@@ -78,6 +78,7 @@
   },
   "error": {
     "check_input": "Por favor revise su entrada",
+    "copy_failed": "No se pudo copiar, selecciona el texto y cópialo manualmente",
     "empty": "El contenido no puede estar vacío",
     "encountered": "Ha ocurrido un error",
     "encryption_failed": {

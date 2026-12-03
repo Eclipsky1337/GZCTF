@@ -1,6 +1,7 @@
-import { CopyButton, Text, Tooltip } from '@mantine/core'
+import { Text, Tooltip } from '@mantine/core'
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CopyButton } from '@Components/CopyButton'
 import misc from '@Styles/Misc.module.css'
 
 interface CopyableProps {
@@ -19,10 +20,10 @@ export const Copyable: FC<CopyableProps> = ({ value, tooltip }) => {
             className={misc.ffmono}
             size="xs"
             fw="bold"
-            truncate
             component="button"
             onClick={copy}
-            style={{ cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}
+            ta="left"
+            style={{ cursor: 'pointer', background: 'none', border: 'none', padding: 0, wordBreak: 'break-all' }}
           >
             {value}
           </Text>

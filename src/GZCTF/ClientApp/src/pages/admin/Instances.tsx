@@ -14,7 +14,6 @@ import {
   Tooltip,
   useMantineTheme,
 } from '@mantine/core'
-import { useClipboard } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
   mdiAccountGroupOutline,
@@ -32,6 +31,7 @@ import { AdminPage } from '@Components/admin/AdminPage'
 import { useLanguage } from '@Utils/I18n'
 import { showErrorMsg } from '@Utils/Shared'
 import { useChallengeCategoryLabelMap, getProxyUrl } from '@Utils/Shared'
+import { useClipboard } from '@Hooks/useClipboard'
 import api, { ChallengeModel, ChallengeCategory, TeamModel } from '@Api'
 import classes from '@Styles/Instances.module.css'
 import misc from '@Styles/Misc.module.css'
@@ -250,8 +250,9 @@ const Instances: FC = () => {
                               bg="transparent"
                               fz="sm"
                               className={tableClasses.clickable}
-                              onClick={() => {
-                                clipBoard.copy(inst.containerGuid && getProxyUrl(inst.containerGuid))
+                              onClick={async () => {
+                                if (!(await clipBoard.copy(inst.containerGuid && getProxyUrl(inst.containerGuid))))
+                                  return
                                 showNotification({
                                   color: 'teal',
                                   title: t('admin.notification.instances.url_copied.title'),
@@ -274,8 +275,8 @@ const Instances: FC = () => {
                             bg="transparent"
                             fz="sm"
                             className={tableClasses.clickable}
-                            onClick={() => {
-                              clipBoard.copy(`${inst.ip ?? ''}:${inst.port ?? ''}`)
+                            onClick={async () => {
+                              if (!(await clipBoard.copy(`${inst.ip ?? ''}:${inst.port ?? ''}`))) return
                               showNotification({
                                 color: 'teal',
                                 message: t('admin.notification.instances.entry_copied'),

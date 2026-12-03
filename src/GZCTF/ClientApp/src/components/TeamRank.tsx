@@ -11,7 +11,6 @@ import {
   Text,
   Title,
 } from '@mantine/core'
-import { useClipboard } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiExclamationThick, mdiKey } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -21,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { ErrorCodes } from '@Utils/Shared'
 import { useIsMobile } from '@Utils/ThemeOverride'
+import { useClipboard } from '@Hooks/useClipboard'
 import { useGameTeamInfo } from '@Hooks/useGame'
 import misc from '@Styles/Misc.module.css'
 
@@ -102,8 +102,8 @@ export const TeamRank: FC<CardProps> = (props) => {
             readOnly
             leftSection={<Icon path={mdiKey} size={1} />}
             variant="unstyled"
-            onClick={() => {
-              clipboard.copy(teamInfo?.teamToken)
+            onClick={async () => {
+              if (!(await clipboard.copy(teamInfo?.teamToken))) return
               showNotification({
                 color: 'teal',
                 message: t('team.notification.token.copied'),
