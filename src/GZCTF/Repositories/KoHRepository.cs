@@ -229,7 +229,8 @@ public class KoHRepository(
         CancellationToken token = default)
     {
         var challenge = await Context.GameChallenges.AsNoTracking().IgnoreAutoIncludes()
-            .Where(c => c.Id == challengeId && c.Type == ChallengeType.KingOfTheHill && c.KoHMode == KoHMode.Game)
+            .Where(c => c.Id == challengeId && c.IsEnabled && c.Type == ChallengeType.KingOfTheHill &&
+                        c.KoHMode == KoHMode.Game)
             .Select(c => new
             {
                 c.Id,
