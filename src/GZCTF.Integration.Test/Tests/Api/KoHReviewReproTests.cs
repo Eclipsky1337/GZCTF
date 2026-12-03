@@ -248,6 +248,50 @@ public class KoHReviewReproTests(GZCTFApplicationFactory factory, ITestOutputHel
         Assert.Equal(100m, teamTimeline.Items[^1].Score);
     }
 
+    [Fact]
+    public async Task Repro_Game_TimelinePlotsReportsAfterStaleClassicRounds()
+    {
+        var setup = await CreateGameSetup();
+
+        // A Classic hill ran for a while and was then disabled, leaving its rounds behind
+        var (classicId, _) = await SeedClassicHill(setup.GameId, 1, 5);
+        DateTimeOffset staleRoundEnd;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var classic = await db.GameChallenges.SingleAsync(c => c.Id == classicId);
+            classic.IsEnabled = false;
+            staleRoundEnd = (await db.KoHRounds.SingleAsync(r => r.GameId == setup.GameId)).EndsAt;
+            await db.SaveChangesAsync();
+        }
+
+        using var reporterClient = CreateReporterClient(setup.ReporterToken);
+        foreach (var (roundId, score) in new[] { ("r1", 40), ("r2", 60) })
+        {
+            var resp = await reporterClient.PutAsJsonAsync($"/api/koh/results/{roundId}", new
+            {
+                revision = 1,
+                results = new[] { new { participationId = setup.ParticipationOne, score } }
+            });
+            resp.EnsureSuccessStatusCode();
+        }
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var repo = verifyScope.ServiceProvider.GetRequiredService<IKoHRepository>();
+        var gameEntity = await verifyScope.ServiceProvider.GetRequiredService<AppDbContext>().Games
+            .SingleAsync(g => g.Id == setup.GameId);
+
+        var timeline = await repo.GetTimeline(gameEntity);
+        var items = timeline.Teams.Single(t => t.TeamId == setup.TeamOneId).Items;
+        foreach (var item in items)
+            output.WriteLine($"Round={item.Round}, Time={item.Time:O}, Score={item.Score}");
+
+        // Each report is its own point, after the stale Classic round, and the curve climbs step by step
+        Assert.Equal([40m, 100m], items.Select(i => i.Score));
+        Assert.All(items, i => Assert.True(i.Time > staleRoundEnd));
+        Assert.Equal(100m, (await repo.GetScoreboard(gameEntity)).Teams.Single(t => t.TeamId == setup.TeamOneId).Total);
+    }
+
     private static DateTimeOffset PredictCheckDueAt(int challengeId, int roundId, DateTimeOffset startedAt,
         DateTimeOffset endsAt)
     {

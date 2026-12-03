@@ -447,106 +447,76 @@ public class KoHRepository(
 
     private async Task<KoHTimelineModel> GenTimeline(Game game, CancellationToken token)
     {
-        var rounds = await Context.KoHRounds
-            .Where(r => r.GameId == game.Id && r.StartedAt <= game.EndTimeUtc)
-            .OrderBy(r => r.Number)
-            .Select(r => new { r.Id, r.Number, r.EndsAt })
-            .ToListAsync(token);
-
-        var result = new KoHTimelineModel();
-        if (rounds.Count == 0)
-            return await GenGameOnlyTimeline(game, token);
-
+        var result = new KoHTimelineModel { Scope = "KoH" };
         var hills = await BoardHills(game.Id, token);
         var classicHillIds = hills.Where(h => h.KoHMode == KoHMode.Classic).Select(h => h.Id).ToList();
-        var teams = await AcceptedTeams(game.Id, token);
 
-        var deltas = (await Context.KoHControlResults
-                .Where(r => r.GameId == game.Id && r.ControllingParticipationId != null
-                                                && classicHillIds.Contains(r.ChallengeId)
-                                                && r.CheckedAt <= game.EndTimeUtc)
-                .GroupBy(r => new { Pid = r.ControllingParticipationId!.Value, r.RoundId })
-                .Select(g => new { g.Key.Pid, g.Key.RoundId, Delta = g.Sum(r => r.HoldCredit - r.Penalty) })
-                .ToListAsync(token))
-            .ToDictionary(d => (d.Pid, d.RoundId), d => (decimal)d.Delta);
+        // Each timeline point is a scoring event. While Classic hills are on the board, every round is an
+        // event and a Game report accepted during a round is added to that round. A report accepted after
+        // the last round becomes its own event instead of being folded back into that round, and rounds
+        // left behind by disabled Classic hills are ignored, so Game scores always appear when they happened.
+        var events = new List<TimelineEvent>();
 
-        var gameDeltas = new Dictionary<(int Pid, int RoundId), decimal>();
-        var runHills = hills.Where(h => h.RunId is not null).ToDictionary(h => h.RunId!.Value, h => h.Id);
-        if (runHills.Count > 0)
+        if (classicHillIds.Count > 0)
         {
-            var runIds = runHills.Keys.ToArray();
+            var rounds = await Context.KoHRounds
+                .Where(r => r.GameId == game.Id && r.StartedAt <= game.EndTimeUtc)
+                .OrderBy(r => r.Number)
+                .Select(r => new { r.Id, r.Number, r.EndsAt })
+                .ToListAsync(token);
+
+            var deltas = (await Context.KoHControlResults
+                    .Where(r => r.GameId == game.Id && r.ControllingParticipationId != null
+                                                    && classicHillIds.Contains(r.ChallengeId)
+                                                    && r.CheckedAt <= game.EndTimeUtc)
+                    .GroupBy(r => new { Pid = r.ControllingParticipationId!.Value, r.RoundId })
+                    .Select(g => new { g.Key.Pid, g.Key.RoundId, Delta = g.Sum(r => r.HoldCredit - r.Penalty) })
+                    .ToListAsync(token))
+                .ToLookup(d => d.RoundId);
+
+            events.AddRange(rounds.Select(r => new TimelineEvent(r.EndsAt, r.Number,
+                deltas[r.Id].ToDictionary(d => d.Pid, d => (decimal)d.Delta))));
+        }
+
+        var runIds = hills.Where(h => h.RunId is not null).Select(h => h.RunId!.Value).ToArray();
+        if (runIds.Length > 0)
+        {
             var reports = await Context.KoHGameReports.AsNoTracking()
                 .Where(r => runIds.Contains(r.RunId))
                 .Select(r => new { r.RunId, r.RoundId, r.Revision, r.AcceptedAt, r.ResultsJson })
                 .ToListAsync(token);
 
+            var classicRounds = events.Count;
             foreach (var report in reports.GroupBy(r => (r.RunId, r.RoundId))
                          .Select(g => g.OrderByDescending(r => r.Revision).First()))
             {
-                var roundIndex = rounds.FindIndex(r => r.EndsAt >= report.AcceptedAt);
-                if (roundIndex < 0)
-                    roundIndex = rounds.Count - 1;
+                var index = events.FindIndex(0, classicRounds, e => e.Time >= report.AcceptedAt);
+                var target = index >= 0 ? events[index] : new TimelineEvent(report.AcceptedAt, null, []);
+                if (index < 0)
+                    events.Add(target);
 
-                var roundId = rounds[roundIndex].Id;
-                foreach (var scoredResult in DeserializeResults(report.ResultsJson))
-                {
-                    var key = (scoredResult.ParticipationId, roundId);
-                    gameDeltas[key] = checked(gameDeltas.GetValueOrDefault(key) + scoredResult.Points);
-                }
+                foreach (var scored in DeserializeResults(report.ResultsJson))
+                    target.Points[scored.ParticipationId] =
+                        checked(target.Points.GetValueOrDefault(scored.ParticipationId) + scored.Points);
             }
         }
 
-        var emitEvery = Math.Max(1, (int)Math.Ceiling(rounds.Count / (double)MaxTimelinePoints));
+        if (events.Count == 0)
+            return result;
 
-        foreach (var team in teams)
+        // Stable sort keeps a Classic round ahead of a Game report accepted at the same instant
+        events = events.OrderBy(e => e.Time).ToList();
+
+        var emitEvery = Math.Max(1, (int)Math.Ceiling(events.Count / (double)MaxTimelinePoints));
+        var roundLabels = new int[events.Count];
+        var lastRound = 0;
+        for (var i = 0; i < events.Count; i++)
         {
-            var timeline = new KoHTeamTimeline
-            {
-                TeamId = team.TeamId,
-                TeamName = team.Team.Name,
-                Division = team.Division?.Name
-            };
-
-            decimal score = 0;
-            for (var i = 0; i < rounds.Count; i++)
-            {
-                score += deltas.GetValueOrDefault((team.Id, rounds[i].Id)) +
-                         gameDeltas.GetValueOrDefault((team.Id, rounds[i].Id));
-                if (i % emitEvery == 0 || i == rounds.Count - 1)
-                    timeline.Items.Add(new() { Round = rounds[i].Number, Time = rounds[i].EndsAt, Score = score });
-            }
-
-            result.Teams.Add(timeline);
+            // Classic boards keep their round numbers; Game-only boards number the reports instead
+            lastRound = events[i].Round ?? (classicHillIds.Count > 0 ? lastRound : i + 1);
+            roundLabels[i] = lastRound;
         }
 
-        result.Scope = "KoH";
-        return result;
-    }
-
-    private async Task<KoHTimelineModel> GenGameOnlyTimeline(Game game, CancellationToken token)
-    {
-        var result = new KoHTimelineModel { Scope = "KoH" };
-        var runIds = (await BoardHills(game.Id, token))
-            .Where(h => h.RunId is not null)
-            .Select(h => h.RunId!.Value)
-            .ToArray();
-        if (runIds.Length == 0)
-            return result;
-
-        var reports = (await Context.KoHGameReports.AsNoTracking()
-                .Where(r => runIds.Contains(r.RunId))
-                .Select(r => new { r.RunId, r.RoundId, r.Revision, r.AcceptedAt, r.ResultsJson })
-                .ToListAsync(token))
-            .GroupBy(r => (r.RunId, r.RoundId))
-            .Select(g => g.OrderByDescending(r => r.Revision).First())
-            .OrderBy(r => r.AcceptedAt)
-            .Select(r => (r.AcceptedAt,
-                Points: DeserializeResults(r.ResultsJson).ToDictionary(x => x.ParticipationId, x => x.Points)))
-            .ToList();
-        if (reports.Count == 0)
-            return result;
-
-        var emitEvery = Math.Max(1, (int)Math.Ceiling(reports.Count / (double)MaxTimelinePoints));
         foreach (var team in await AcceptedTeams(game.Id, token))
         {
             var timeline = new KoHTeamTimeline
@@ -557,11 +527,11 @@ public class KoHRepository(
             };
 
             decimal score = 0;
-            for (var i = 0; i < reports.Count; i++)
+            for (var i = 0; i < events.Count; i++)
             {
-                score = checked(score + reports[i].Points.GetValueOrDefault(team.Id));
-                if (i % emitEvery == 0 || i == reports.Count - 1)
-                    timeline.Items.Add(new() { Round = i + 1, Time = reports[i].AcceptedAt, Score = score });
+                score = checked(score + events[i].Points.GetValueOrDefault(team.Id));
+                if (i % emitEvery == 0 || i == events.Count - 1)
+                    timeline.Items.Add(new() { Round = roundLabels[i], Time = events[i].Time, Score = score });
             }
 
             result.Teams.Add(timeline);
@@ -600,6 +570,8 @@ public class KoHRepository(
     }
 
     private sealed record HillBrief(int Id, string Title, ChallengeCategory Category, KoHMode KoHMode, Guid? RunId);
+
+    private sealed record TimelineEvent(DateTimeOffset Time, int? Round, Dictionary<int, decimal> Points);
 
     private sealed record LatestResult(
         int ChallengeId,
