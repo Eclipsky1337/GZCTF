@@ -127,7 +127,8 @@ Game mode freezes its scoring rules in a `KoHGameRun`. The trusted backend recei
 It verifies participation tokens with `POST /api/koh/verify-team` and submits complete settlement
 units with `PUT /api/koh/results/{roundId}`. Reports are immutable; the highest accepted revision
 for each round is effective. `Snapshot` accepts only `roundId=main`, while `RoundSum` accepts
-multiple round IDs.
+multiple round IDs. On Game-only boards (without Classic rounds), the score timeline plots one
+point per effective report ordered by acceptance time.
 
 Game containers use the existing challenge namespace. A generated `gzctf-network-koh-game`
 NetworkPolicy restricts ingress to the platform namespace and egress to cluster DNS and the

@@ -452,7 +452,7 @@ public class KoHRepository(
 
         var result = new KoHTimelineModel();
         if (rounds.Count == 0)
-            return result;
+            return await GenGameOnlyTimeline(game, token);
 
         var hills = await BoardHills(game.Id, token);
         var classicHillIds = hills.Where(h => h.KoHMode == KoHMode.Classic).Select(h => h.Id).ToList();
@@ -517,6 +517,53 @@ public class KoHRepository(
         }
 
         result.Scope = "KoH";
+        return result;
+    }
+
+    private async Task<KoHTimelineModel> GenGameOnlyTimeline(Game game, CancellationToken token)
+    {
+        var result = new KoHTimelineModel { Scope = "KoH" };
+        var runIds = (await BoardHills(game.Id, token))
+            .Where(h => h.RunId is not null)
+            .Select(h => h.RunId!.Value)
+            .ToArray();
+        if (runIds.Length == 0)
+            return result;
+
+        var reports = (await Context.KoHGameReports.AsNoTracking()
+                .Where(r => runIds.Contains(r.RunId))
+                .Select(r => new { r.RunId, r.RoundId, r.Revision, r.AcceptedAt, r.ResultsJson })
+                .ToListAsync(token))
+            .GroupBy(r => (r.RunId, r.RoundId))
+            .Select(g => g.OrderByDescending(r => r.Revision).First())
+            .OrderBy(r => r.AcceptedAt)
+            .Select(r => (r.AcceptedAt,
+                Points: DeserializeResults(r.ResultsJson).ToDictionary(x => x.ParticipationId, x => x.Points)))
+            .ToList();
+        if (reports.Count == 0)
+            return result;
+
+        var emitEvery = Math.Max(1, (int)Math.Ceiling(reports.Count / (double)MaxTimelinePoints));
+        foreach (var team in await AcceptedTeams(game.Id, token))
+        {
+            var timeline = new KoHTeamTimeline
+            {
+                TeamId = team.TeamId,
+                TeamName = team.Team.Name,
+                Division = team.Division?.Name
+            };
+
+            decimal score = 0;
+            for (var i = 0; i < reports.Count; i++)
+            {
+                score = checked(score + reports[i].Points.GetValueOrDefault(team.Id));
+                if (i % emitEvery == 0 || i == reports.Count - 1)
+                    timeline.Items.Add(new() { Round = i + 1, Time = reports[i].AcceptedAt, Score = score });
+            }
+
+            result.Teams.Add(timeline);
+        }
+
         return result;
     }
 
