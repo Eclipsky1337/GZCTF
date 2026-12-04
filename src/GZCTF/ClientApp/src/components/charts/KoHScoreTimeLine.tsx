@@ -44,6 +44,7 @@ export const KoHScoreTimeLine: FC<KoHScoreTimeLineProps> = ({ gameId }) => {
       teams.map((team) => ({
         type: 'line',
         step: 'end',
+        symbol: 'none',
         name: team.teamName,
         data: team.items.map((point) => [point.time, point.score]),
       })),
