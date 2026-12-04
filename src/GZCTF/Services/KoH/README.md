@@ -127,7 +127,9 @@ Game mode freezes its scoring rules in a `KoHGameRun`. The trusted backend recei
 It verifies participation tokens with `POST /api/koh/verify-team` and submits complete settlement
 units with `PUT /api/koh/results/{roundId}`. Reports are immutable; the highest accepted revision
 for each round is effective. `Snapshot` accepts only `roundId=main`, while `RoundSum` accepts
-multiple round IDs. On the score timeline, a Game report accepted during a Classic round is added
+multiple round IDs. Both `409` errors, `stale_revision` and `revision_conflict` (the revision
+already exists with different results), return the round's `currentRevision`, so a backend whose
+revision counter was reset can continue from `currentRevision + 1`. On the score timeline, a Game report accepted during a Classic round is added
 to that round; reports accepted after the last round (or on boards without Classic hills) are
 plotted at their own acceptance time, so they are never folded back into an earlier round. Each
 revision is plotted as its change from the previous revision of the same round, so a `Snapshot`

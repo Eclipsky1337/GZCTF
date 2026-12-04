@@ -76,19 +76,20 @@ public sealed class KoHGameService(
         var existing = await db.KoHGameReports.AsNoTracking().FirstOrDefaultAsync(r =>
             r.RunId == run.Id && r.RoundId == roundId && r.Revision == request.Revision, token);
 
+        var currentRevision = await db.KoHGameReports.AsNoTracking()
+            .Where(r => r.RunId == run.Id && r.RoundId == roundId)
+            .MaxAsync(r => (int?)r.Revision, token) ?? 0;
+
         if (existing is not null)
         {
+            // Carry the current revision so a backend that lost its counter can resume right after it
             if (existing.ContentHash != normalized.ContentHash || existing.ResultsJson != normalized.ResultsJson)
                 return KoHGameServiceResult<KoHGameReportResponse>.Failure("revision_conflict",
-                    StatusCodes.Status409Conflict);
+                    StatusCodes.Status409Conflict, currentRevision);
 
             return KoHGameServiceResult<KoHGameReportResponse>.Success(
                 new(roundId, request.Revision, "duplicate"));
         }
-
-        var currentRevision = await db.KoHGameReports.AsNoTracking()
-            .Where(r => r.RunId == run.Id && r.RoundId == roundId)
-            .MaxAsync(r => (int?)r.Revision, token) ?? 0;
 
         if (request.Revision <= currentRevision)
             return KoHGameServiceResult<KoHGameReportResponse>.Failure("stale_revision",

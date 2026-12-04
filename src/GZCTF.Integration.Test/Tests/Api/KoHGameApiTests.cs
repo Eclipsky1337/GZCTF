@@ -114,7 +114,9 @@ public class KoHGameApiTests(GZCTFApplicationFactory factory)
 
         var conflict = await Report(client, "main", new { revision = 1, results = Array.Empty<object>() });
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        Assert.Equal("revision_conflict", await ErrorCode(conflict));
+        var conflictError = await ErrorData(conflict);
+        Assert.Equal("revision_conflict", conflictError.Code);
+        Assert.Equal(1, conflictError.CurrentRevision);
 
         var third = await Report(client, "main", new
         {
