@@ -29,6 +29,12 @@ public sealed class KoHEngine(
     private static readonly TimeSpan ReconcileInterval = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan LeaderLease = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// How long a Game backend's data outlives the end of its game. The backend is stopped at the end,
+    /// but organizers may extend a game that ended too early, and its state must survive that.
+    /// </summary>
+    private static readonly TimeSpan GameDataRetention = TimeSpan.FromDays(7);
+
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
     private readonly ConcurrentDictionary<int, DateTimeOffset> _lastReconcile = new();
     private readonly ConcurrentDictionary<int, DateTimeOffset> _lastGameReconcile = new();
@@ -245,6 +251,8 @@ public sealed class KoHEngine(
             run.Container = createdContainer;
             run.ContainerId = createdContainer.Id;
             run.InjectedDeadlineUtc = deadline;
+            // Launching prepared a fresh volume, so it must be cleaned up again later
+            run.ResourcesDeletedAt = null;
             await db.SaveChangesAsync(token);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -261,6 +269,7 @@ public sealed class KoHEngine(
     private async Task TearDownGameRunsAsync(AsyncServiceScope scope, AppDbContext db, DateTimeOffset now,
         CancellationToken token)
     {
+        var dataExpiry = now - GameDataRetention;
         var stale = await db.KoHGameRuns
             .Include(r => r.Container)
             .Include(r => r.Challenge)
@@ -271,7 +280,7 @@ public sealed class KoHEngine(
                                            !r.Challenge.IsEnabled || r.Challenge.Game.EndTimeUtc < now ||
                                            r.Challenge.CurrentKoHGameRunId != r.Id)) ||
                 (r.ResourcesDeletedAt == null &&
-                 (r.ReplacedAt != null || r.Challenge.Game.EndTimeUtc < now)))
+                 (r.ReplacedAt != null || r.Challenge.Game.EndTimeUtc < dataExpiry)))
             .ToListAsync(token);
 
         if (stale.Count == 0)
@@ -282,7 +291,7 @@ public sealed class KoHEngine(
         foreach (var run in stale)
         {
             var deleteResources = run.ResourcesDeletedAt is null &&
-                                  (run.ReplacedAt is not null || run.Challenge.Game.EndTimeUtc < now);
+                                  (run.ReplacedAt is not null || run.Challenge.Game.EndTimeUtc < dataExpiry);
 
             if (run.Container is not null)
                 await DestroyGameContainerAsync(db, manager, run, token);

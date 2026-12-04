@@ -168,6 +168,64 @@ public class KoHReviewReproTests(GZCTFApplicationFactory factory, ITestOutputHel
         Assert.Equal(0m, scoreboard.Teams.Single(t => t.TeamId == setup.TeamTwoId).Total);
     }
 
+    [Fact]
+    public async Task Repro_Game_EndingTheGameDeletesBackendData()
+    {
+        var setup = await CreateGameSetup();
+        Guid runId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            runId = (await db.GameChallenges.SingleAsync(c => c.Id == setup.ChallengeId)).CurrentKoHGameRunId!.Value;
+        }
+
+        // The game just ended: the backend is stopped, but organizers often extend a game that ended
+        // too early, so its data must survive to let the backend resume where it stopped
+        await SetGameEnd(setup.GameId, DateTimeOffset.UtcNow.AddMinutes(-1));
+        var runner = new RecordingKoHRunner();
+        await RunGameTearDown(runner);
+        Assert.DoesNotContain(runId, runner.DeletedVolumes);
+        Assert.Null(await ResourcesDeletedAt(runId));
+
+        // Long after the end the data is cleaned up
+        await SetGameEnd(setup.GameId, DateTimeOffset.UtcNow.AddDays(-8));
+        await RunGameTearDown(runner);
+        Assert.Contains(runId, runner.DeletedVolumes);
+        Assert.NotNull(await ResourcesDeletedAt(runId));
+    }
+
+    private async Task SetGameEnd(int gameId, DateTimeOffset end)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var game = await db.Games.SingleAsync(g => g.Id == gameId);
+        game.EndTimeUtc = end;
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<DateTimeOffset?> ResourcesDeletedAt(Guid runId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return (await db.KoHGameRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).ResourcesDeletedAt;
+    }
+
+    private async Task RunGameTearDown(IKoHRunner runner)
+    {
+        var scopeFactory =
+            new RunnerOverrideScopeFactory(factory.Services.GetRequiredService<IServiceScopeFactory>(), runner);
+        var engine = new KoHEngine(scopeFactory,
+            factory.Services.GetRequiredService<IDistributedCache>(),
+            factory.Services.GetRequiredService<ILogger<KoHEngine>>(),
+            factory.Services.GetRequiredService<IOptions<KoHGameConfig>>());
+
+        var method = typeof(KoHEngine).GetMethod("TearDownGameRunsAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        await using var scope = new AsyncServiceScope(scopeFactory.CreateScope());
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await (Task)method!.Invoke(engine, [scope, db, DateTimeOffset.UtcNow, CancellationToken.None])!;
+    }
+
     private async Task<(int ChallengeId, int RoundId)> SeedClassicHill(int gameId, int roundNumber, int refreshTicks)
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -293,4 +351,48 @@ public class KoHReviewReproTests(GZCTFApplicationFactory factory, ITestOutputHel
         int ParticipationTwo,
         string TeamOneToken,
         string ReporterToken);
+
+    private sealed class RecordingKoHRunner : IKoHRunner
+    {
+        public List<Guid> DeletedVolumes { get; } = [];
+
+        public Task<bool> IsRunningAsync(string containerId, CancellationToken token) => Task.FromResult(true);
+
+        public Task<string?> ReadMarkerAsync(string containerId, CancellationToken token) =>
+            Task.FromResult<string?>(null);
+
+        public Task<KoHCheckOutcome> CheckAsync(KoHCheckRequest request, CancellationToken token) =>
+            Task.FromResult(new KoHCheckOutcome(KoHCheckStatus.Ok));
+
+        public Task<KoHGameResources> PrepareGameAsync(Guid runId, string reporterToken, int storageLimit,
+            CancellationToken token) => throw new NotSupportedException();
+
+        public Task DeleteGameCredentialAsync(Guid runId, CancellationToken token) => Task.CompletedTask;
+
+        public Task DeleteGameVolumeAsync(Guid runId, CancellationToken token)
+        {
+            DeletedVolumes.Add(runId);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RunnerOverrideScopeFactory(IServiceScopeFactory inner, IKoHRunner runner) : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope() => new Scope(inner.CreateScope(), runner);
+
+        private sealed class Scope(IServiceScope innerScope, IKoHRunner runner)
+            : IServiceScope, IServiceProvider, IAsyncDisposable
+        {
+            public IServiceProvider ServiceProvider => this;
+
+            public object? GetService(Type serviceType) =>
+                serviceType == typeof(IKoHRunner) ? runner : innerScope.ServiceProvider.GetService(serviceType);
+
+            public void Dispose() => innerScope.Dispose();
+
+            public ValueTask DisposeAsync() => innerScope is IAsyncDisposable asyncDisposable
+                ? asyncDisposable.DisposeAsync()
+                : ValueTask.CompletedTask;
+        }
+    }
 }

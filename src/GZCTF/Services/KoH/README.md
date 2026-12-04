@@ -136,6 +136,8 @@ board follows every published standing and a corrected round moves the curve whe
 Game containers use the existing challenge namespace. A generated `gzctf-network-koh-game`
 NetworkPolicy restricts ingress to the platform namespace and egress to cluster DNS and the
 platform API. Each run receives a reporter Secret and a persistent volume named after its run.
+The container stops when the game ends, but the volume is kept for 7 days after the end so that an
+extended game resumes with its data; a reset run's volume is deleted right away.
 Containers use `ClusterFirst` DNS, do not mount a ServiceAccount token, and are never reset by the
 Classic refresh loop.
 
