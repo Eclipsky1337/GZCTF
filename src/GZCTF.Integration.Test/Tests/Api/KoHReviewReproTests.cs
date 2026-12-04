@@ -124,6 +124,50 @@ public class KoHReviewReproTests(GZCTFApplicationFactory factory, ITestOutputHel
         Assert.Equal(100m, (await repo.GetScoreboard(gameEntity)).Teams.Single(t => t.TeamId == setup.TeamOneId).Total);
     }
 
+    [Fact]
+    public async Task Repro_Game_SnapshotTimelineShowsEachRevision()
+    {
+        var setup = await CreateGameSetup(KoHGameSettlement.Snapshot);
+        using var reporterClient = CreateReporterClient(setup.ReporterToken);
+
+        // A Snapshot backend republishes the full standings as new revisions of `main`
+        var revisions = new[]
+        {
+            new[] { new { participationId = setup.ParticipationOne, score = 40 } },
+            new[]
+            {
+                new { participationId = setup.ParticipationOne, score = 100 },
+                new { participationId = setup.ParticipationTwo, score = 30 }
+            },
+            new[] { new { participationId = setup.ParticipationOne, score = 70 } }
+        };
+        for (var i = 0; i < revisions.Length; i++)
+        {
+            var resp = await reporterClient.PutAsJsonAsync("/api/koh/results/main",
+                new { revision = i + 1, results = revisions[i] });
+            resp.EnsureSuccessStatusCode();
+        }
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var repo = scope.ServiceProvider.GetRequiredService<IKoHRepository>();
+        var gameEntity = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Games
+            .SingleAsync(g => g.Id == setup.GameId);
+
+        var timeline = await repo.GetTimeline(gameEntity);
+        var one = timeline.Teams.Single(t => t.TeamId == setup.TeamOneId).Items;
+        var two = timeline.Teams.Single(t => t.TeamId == setup.TeamTwoId).Items;
+        foreach (var item in one)
+            output.WriteLine($"one: Round={item.Round}, Time={item.Time:O}, Score={item.Score}");
+
+        // The curve follows the published standings instead of jumping to the latest one
+        Assert.Equal([40m, 100m, 70m], one.Select(i => i.Score));
+        Assert.Equal([0m, 30m, 0m], two.Select(i => i.Score));
+
+        var scoreboard = await repo.GetScoreboard(gameEntity);
+        Assert.Equal(70m, scoreboard.Teams.Single(t => t.TeamId == setup.TeamOneId).Total);
+        Assert.Equal(0m, scoreboard.Teams.Single(t => t.TeamId == setup.TeamTwoId).Total);
+    }
+
     private async Task<(int ChallengeId, int RoundId)> SeedClassicHill(int gameId, int roundNumber, int refreshTicks)
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -179,7 +223,7 @@ public class KoHReviewReproTests(GZCTFApplicationFactory factory, ITestOutputHel
         return (challenge.Id, round.Id);
     }
 
-    private async Task<GameSetup> CreateGameSetup()
+    private async Task<GameSetup> CreateGameSetup(KoHGameSettlement settlement = KoHGameSettlement.RoundSum)
     {
         var userOne =
             await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(), "User@Pass123");
@@ -203,7 +247,7 @@ public class KoHReviewReproTests(GZCTFApplicationFactory factory, ITestOutputHel
                 Type = ChallengeType.KingOfTheHill,
                 KoHMode = KoHMode.Game,
                 KoHGameResultType = KoHGameResultType.Score,
-                KoHGameSettlement = KoHGameSettlement.RoundSum,
+                KoHGameSettlement = settlement,
                 IsEnabled = true,
                 ContainerImage = "alpine:3.21"
             };

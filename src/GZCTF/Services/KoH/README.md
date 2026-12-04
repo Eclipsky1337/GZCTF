@@ -129,7 +129,9 @@ units with `PUT /api/koh/results/{roundId}`. Reports are immutable; the highest 
 for each round is effective. `Snapshot` accepts only `roundId=main`, while `RoundSum` accepts
 multiple round IDs. On the score timeline, a Game report accepted during a Classic round is added
 to that round; reports accepted after the last round (or on boards without Classic hills) are
-plotted at their own acceptance time, so they are never folded back into an earlier round.
+plotted at their own acceptance time, so they are never folded back into an earlier round. Each
+revision is plotted as its change from the previous revision of the same round, so a `Snapshot`
+board follows every published standing and a corrected round moves the curve when it was corrected.
 
 Game containers use the existing challenge namespace. A generated `gzctf-network-koh-game`
 NetworkPolicy restricts ingress to the platform namespace and egress to cluster DNS and the

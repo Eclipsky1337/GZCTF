@@ -483,18 +483,31 @@ public class KoHRepository(
                 .Select(r => new { r.RunId, r.RoundId, r.Revision, r.AcceptedAt, r.ResultsJson })
                 .ToListAsync(token);
 
+            // A newer revision replaces the previous one of the same round, so each revision contributes
+            // its difference from the previous one. This keeps Snapshot boards (which republish `main`)
+            // and corrected rounds on the curve at the time they changed, ending at the effective scores.
             var classicRounds = events.Count;
-            foreach (var report in reports.GroupBy(r => (r.RunId, r.RoundId))
-                         .Select(g => g.OrderByDescending(r => r.Revision).First()))
+            foreach (var round in reports.GroupBy(r => (r.RunId, r.RoundId)))
             {
-                var index = events.FindIndex(0, classicRounds, e => e.Time >= report.AcceptedAt);
-                var target = index >= 0 ? events[index] : new TimelineEvent(report.AcceptedAt, null, []);
-                if (index < 0)
-                    events.Add(target);
+                var previous = new Dictionary<int, decimal>();
+                foreach (var report in round.OrderBy(r => r.Revision))
+                {
+                    var current = DeserializeResults(report.ResultsJson)
+                        .ToDictionary(r => r.ParticipationId, r => r.Points);
 
-                foreach (var scored in DeserializeResults(report.ResultsJson))
-                    target.Points[scored.ParticipationId] =
-                        checked(target.Points.GetValueOrDefault(scored.ParticipationId) + scored.Points);
+                    var index = events.FindIndex(0, classicRounds, e => e.Time >= report.AcceptedAt);
+                    var target = index >= 0 ? events[index] : new TimelineEvent(report.AcceptedAt, null, []);
+                    if (index < 0)
+                        events.Add(target);
+
+                    foreach (var pid in current.Keys.Union(previous.Keys))
+                    {
+                        var delta = checked(current.GetValueOrDefault(pid) - previous.GetValueOrDefault(pid));
+                        target.Points[pid] = checked(target.Points.GetValueOrDefault(pid) + delta);
+                    }
+
+                    previous = current;
+                }
             }
         }
 
