@@ -22,9 +22,11 @@ import modalClasses from '@Styles/ScoreboardItemModal.module.css'
 
 interface KoHTeamDetailModalProps extends ModalProps {
   row: KoHTeamScoreRow | null
+  /** Ticks only count Classic holds, so boards without Classic hills hide them */
+  showTicks: boolean
 }
 
-export const KoHTeamDetailModal: FC<KoHTeamDetailModalProps> = ({ row, ...modalProps }) => {
+export const KoHTeamDetailModal: FC<KoHTeamDetailModalProps> = ({ row, showTicks, ...modalProps }) => {
   const { t } = useTranslation()
   const teamId = row?.teamId ?? 0
 
@@ -39,11 +41,15 @@ export const KoHTeamDetailModal: FC<KoHTeamDetailModalProps> = ({ row, ...modalP
           value: row.total.toLocaleString('en-US', { maximumFractionDigits: 4, useGrouping: false }),
           color: 'violet',
         },
-        {
-          label: t('game.content.koh.ticks'),
-          value: row.hills.reduce((sum, hill) => sum + hill.ticksHeld, 0),
-          color: undefined,
-        },
+        ...(showTicks
+          ? [
+              {
+                label: t('game.content.koh.ticks'),
+                value: row.hills.reduce((sum, hill) => sum + hill.ticksHeld, 0),
+                color: undefined,
+              },
+            ]
+          : []),
       ]
     : []
 

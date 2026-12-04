@@ -621,6 +621,7 @@ export const KoHScoreboardTable: FC<KoHScoreboardTableProps> = ({ gameId }) => {
         withCloseButton={false}
         size="34rem"
         row={detailRow}
+        showTicks={hasClassic}
       />
     </Paper>
   )
