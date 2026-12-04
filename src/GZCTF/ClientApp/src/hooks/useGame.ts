@@ -3,7 +3,7 @@ import { TFunction } from 'i18next'
 import { useMemo } from 'react'
 import { GameStatus } from '@Components/GameCard'
 import { OnceSWRConfig } from '@Hooks/useConfig'
-import api, { ChallengeType, ParticipationStatus } from '@Api'
+import api, { ChallengeType, GameDetailModel, ParticipationStatus } from '@Api'
 
 export const useRecentGames = () => {
   const { data, mutate, error } = api.game.useGameRecentGames(
@@ -131,4 +131,58 @@ export const useGameTeamInfo = (numId: number) => {
   })
 
   return { teamInfo, game, error, mutate }
+}
+
+export interface TeamStanding {
+  rank: number
+  divisionRank?: number | null
+  score: number
+  /** Number of Jeopardy challenges, which are the only ones that can be solved */
+  jeopardyCount: number
+}
+
+/**
+ * The team's standing on its total score. KoH points live on their own board and are not part of the
+ * Jeopardy score, so in games with hills both boards are merged: total = Jeopardy score + KoH total.
+ * Returns undefined while loading.
+ */
+export const useTeamStanding = (numId: number, teamInfo?: GameDetailModel): TeamStanding | undefined => {
+  const own = teamInfo?.rank
+  const challenges = Object.values(teamInfo?.challenges ?? {}).flat()
+  const hasKoH = challenges.some((c) => c.type === ChallengeType.KingOfTheHill)
+  const jeopardyCount = challenges.length - challenges.filter((c) => c.type === ChallengeType.KingOfTheHill).length
+
+  const fetchBoards = hasKoH && !!own
+  const { data: board } = api.game.useGameScoreboard(numId, { ...OnceSWRConfig, refreshInterval: 30_000 }, fetchBoards)
+  const { data: koh } = api.game.useGameKoHScoreboard(numId, { ...OnceSWRConfig, refreshInterval: 15_000 }, fetchBoards)
+
+  return useMemo(() => {
+    if (!own) return undefined
+    if (!hasKoH) return { rank: own.rank, divisionRank: own.divisionRank, score: own.score, jeopardyCount }
+    if (!board || !koh) return undefined
+
+    // KoH totals carry up to four decimals; round away floating point noise from the sum
+    const kohTotals = new Map(koh.teams.map((team) => [team.teamId, team.total]))
+    const totalOf = (id: number, score: number) => Math.round((score + (kohTotals.get(id) ?? 0)) * 1e4) / 1e4
+    const teams = board.items.map((item) => ({
+      id: item.id,
+      divisionId: item.divisionId,
+      total: totalOf(item.id, item.score),
+    }))
+    const mine = teams.find((team) => team.id === own.id) ?? {
+      id: own.id,
+      divisionId: own.divisionId,
+      total: totalOf(own.id, own.score),
+    }
+
+    // Teams with the same total share a rank
+    const ahead = (team: (typeof teams)[number]) => team.id !== mine.id && team.total > mine.total
+    return {
+      rank: 1 + teams.filter(ahead).length,
+      divisionRank:
+        mine.divisionId == null ? null : 1 + teams.filter((t) => t.divisionId === mine.divisionId && ahead(t)).length,
+      score: mine.total,
+      jeopardyCount,
+    }
+  }, [own, hasKoH, board, koh, jeopardyCount])
 }

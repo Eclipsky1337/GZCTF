@@ -21,7 +21,7 @@ import { useNavigate, useParams } from 'react-router'
 import { ErrorCodes } from '@Utils/Shared'
 import { useIsMobile } from '@Utils/ThemeOverride'
 import { useClipboard } from '@Hooks/useClipboard'
-import { useGameTeamInfo } from '@Hooks/useGame'
+import { useGameTeamInfo, useTeamStanding } from '@Hooks/useGame'
 import misc from '@Styles/Misc.module.css'
 
 export const TeamRank: FC<CardProps> = (props) => {
@@ -29,13 +29,16 @@ export const TeamRank: FC<CardProps> = (props) => {
   const numId = parseInt(id ?? '-1')
   const navigate = useNavigate()
   const { teamInfo, game, error } = useGameTeamInfo(numId)
+  const standing = useTeamStanding(numId, teamInfo)
 
   const clipboard = useClipboard()
   const isMobile = useIsMobile(1080)
 
   const { t } = useTranslation()
 
-  const solved = (teamInfo?.rank?.solvedCount ?? 0) / (teamInfo?.challengeCount ?? 1)
+  // Hills cannot be solved, so only Jeopardy challenges count towards the progress
+  const jeopardyCount = standing?.jeopardyCount ?? teamInfo?.challengeCount ?? 0
+  const solved = (teamInfo?.rank?.solvedCount ?? 0) / Math.max(jeopardyCount, 1)
 
   // plain derivation: the result is a primitive, so memoizing it brings nothing
   const division =
@@ -58,7 +61,7 @@ export const TeamRank: FC<CardProps> = (props) => {
 
   const item = (label: string, value?: null | string | number) => (
     <Stack gap={2}>
-      <Skeleton visible={!rank}>
+      <Skeleton visible={!standing}>
         <Text ff="monospace" fw="bold">
           {value ?? '0'}
         </Text>
@@ -90,12 +93,12 @@ export const TeamRank: FC<CardProps> = (props) => {
           </Skeleton>
         </Group>
         <Group grow ta="center">
-          {item(t('game.label.score_table.rank_total'), rank?.rank || '-')}
-          {division && item(t('game.label.score_table.rank_division'), rank?.divisionRank)}
-          {item(t('game.label.score_table.score'), rank?.score)}
-          {item(t('game.label.score_table.solved_count'), rank?.solvedCount)}
+          {item(t('game.label.score_table.rank_total'), standing?.rank || '-')}
+          {division && item(t('game.label.score_table.rank_division'), standing?.divisionRank)}
+          {item(t('game.label.score_table.score'), standing?.score)}
+          {jeopardyCount > 0 && item(t('game.label.score_table.solved_count'), rank?.solvedCount)}
         </Group>
-        <Progress value={solved * 100} />
+        {jeopardyCount > 0 && <Progress value={solved * 100} />}
         {!isMobile && (
           <PasswordInput
             value={teamInfo?.teamToken}
