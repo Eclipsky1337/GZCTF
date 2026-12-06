@@ -70,7 +70,8 @@ public class BlobRepository(AppDbContext context, ILogger<BlobRepository> logger
                 tmp.Position = 0;
                 using var image = await Image.LoadAsync(tmp, token);
 
-                if (image.Metadata.DecodedImageFormat is GifFormat)
+                tmp.Position = 0;
+                if (Image.DetectFormat(tmp) is GifFormat)
                     return await StoreBlob($"{fileName}.gif", tmp, token);
 
                 if (resize > 0)

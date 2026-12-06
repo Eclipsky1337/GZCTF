@@ -33,6 +33,9 @@ public class GameChallengeRepository(
 
     public async Task<bool> EnsureInstances(GameChallenge challenge, Game game, CancellationToken token = default)
     {
+        if (challenge.Type.IsKingOfTheHill())
+            return false;
+
         var newInstances = Context.Participations
             .Where(p => p.GameId == game.Id && !Context.Set<GameInstance>()
                 .Where(gi => gi.ChallengeId == challenge.Id)
@@ -52,6 +55,8 @@ public class GameChallengeRepository(
 
     public Task<GameChallenge?> GetChallenge(int gameId, int id, CancellationToken token = default)
         => Context.GameChallenges
+            .Include(c => c.KoHState)
+            .ThenInclude(s => s!.Container)
             .Where(c => c.Id == id && c.GameId == gameId).FirstOrDefaultAsync(token);
 
     public Task LoadFlags(GameChallenge challenge, CancellationToken token = default) =>
@@ -60,6 +65,10 @@ public class GameChallengeRepository(
     public Task<GameChallenge[]> GetChallenges(int gameId, CancellationToken token = default) =>
         Context.GameChallenges
             .Where(c => c.GameId == gameId).OrderBy(c => c.Id).ToArrayAsync(token);
+
+    public Task<bool> HasKoHChallenges(int gameId, CancellationToken token = default) =>
+        Context.GameChallenges.AnyAsync(c => c.GameId == gameId && c.IsEnabled &&
+                                             c.Type == ChallengeType.KingOfTheHill, token);
 
     public Task<GameChallenge[]> GetChallengesWithTrafficCapturing(int gameId, CancellationToken token = default) =>
         Context.GameChallenges.IgnoreAutoIncludes().Where(c => c.GameId == gameId && c.EnableTrafficCapture)

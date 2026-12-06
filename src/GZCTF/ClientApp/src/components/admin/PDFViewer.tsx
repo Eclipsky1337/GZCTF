@@ -3,12 +3,16 @@ import { FC, useState } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import { Document, Page, pdfjs } from 'react-pdf'
+// oxlint-disable-next-line import/default -- Vite's `?url` module always has a default export
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { showErrorMsg } from '@Utils/Shared'
 import classes from '@Styles/PDFViewer.module.css'
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+// `import.meta.url` is unavailable in the IIFE bundle used for WebVPN compatibility,
+// so let Vite emit the worker as an asset and reference the emitted URL instead.
+pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 interface PDFViewerProps {
   url?: string

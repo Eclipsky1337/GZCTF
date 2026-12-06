@@ -74,6 +74,11 @@ public class TransferChallenge : IValidatableObject
     /// </summary>
     public ContainerSection? Container { get; set; }
 
+    /// <summary>
+    /// KoH Game scoring configuration (null = defaults)
+    /// </summary>
+    public KoHSection? KoH { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         // Note: Flags may be completely unset for imported challenges.
@@ -231,6 +236,25 @@ public class AttachmentSection : IValidatableObject
         // Note: Type == FileType.None is valid (represents no attachment)
         // FileType is an enum, so no other values are possible
     }
+}
+
+public class KoHSection
+{
+    public KoHResultType ResultType { get; set; } = KoHResultType.Rank;
+
+    public KoHSettlement Settlement { get; set; } = KoHSettlement.RoundSum;
+
+    [Range(typeof(decimal), "0", "1000000000", ErrorMessage = "High points must be non-negative")]
+    public decimal HighPoints { get; set; } = 100m;
+
+    [Range(typeof(decimal), "0", "1000000000", ErrorMessage = "Low points must be non-negative")]
+    public decimal LowPoints { get; set; }
+
+    [Range(typeof(decimal), "0", "1", ErrorMessage = "Decay must be between 0 and 1")]
+    public decimal Decay { get; set; } = 0.8m;
+
+    [Range(0, int.MaxValue, ErrorMessage = "Rank limit must be non-negative")]
+    public int? RankLimit { get; set; }
 }
 
 public class ContainerSection

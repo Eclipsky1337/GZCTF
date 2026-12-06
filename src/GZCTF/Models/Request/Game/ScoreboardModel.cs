@@ -334,6 +334,12 @@ public partial class ChallengeInfo
     public ChallengeCategory Category { get; set; }
 
     /// <summary>
+    /// Challenge type
+    /// </summary>
+    [Required]
+    public ChallengeType Type { get; set; }
+
+    /// <summary>
     /// Challenge score
     /// </summary>
     [Required]

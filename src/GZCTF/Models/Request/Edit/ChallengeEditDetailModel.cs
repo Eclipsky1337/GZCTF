@@ -116,6 +116,23 @@ public class ChallengeEditDetailModel
     public NetworkMode? NetworkMode { get; set; }
 
     /// <summary>
+    /// KoH state ID, null before the state is created
+    /// </summary>
+    public Guid? KoHStateId { get; set; }
+
+    public KoHResultType KoHResultType { get; set; } = KoHResultType.Rank;
+
+    public KoHSettlement KoHSettlement { get; set; } = KoHSettlement.RoundSum;
+
+    public decimal KoHHighPoints { get; set; } = 100m;
+
+    public decimal KoHLowPoints { get; set; }
+
+    public decimal KoHDecay { get; set; } = 0.8m;
+
+    public int? KoHRankLimit { get; set; }
+
+    /// <summary>
     /// Whether to record traffic
     /// </summary>
     public bool? EnableTrafficCapture { get; set; } = false;
@@ -172,6 +189,13 @@ public class ChallengeEditDetailModel
             StorageLimit = chal.StorageLimit,
             ExposePort = chal.ExposePort,
             NetworkMode = chal.NetworkMode,
+            KoHStateId = chal.KoHState?.Id,
+            KoHResultType = chal.KoHState?.ResultType ?? KoHResultType.Rank,
+            KoHSettlement = chal.KoHState?.Settlement ?? KoHSettlement.RoundSum,
+            KoHHighPoints = chal.KoHState?.HighPoints ?? 100m,
+            KoHLowPoints = chal.KoHState?.LowPoints ?? 0m,
+            KoHDecay = chal.KoHState?.Decay ?? 0.8m,
+            KoHRankLimit = chal.KoHState?.RankLimit,
             EnableTrafficCapture = chal.EnableTrafficCapture,
             DisableBloodBonus = chal.DisableBloodBonus,
             OriginalScore = chal.OriginalScore,

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using GZCTF.Models.Request.Edit;
 using GZCTF.Models.Transfer;
 using GZCTF.Repositories.Interface;
+using GZCTF.Services.KoH;
 using GZCTF.Storage.Interface;
 
 namespace GZCTF.Services.Transfer;
@@ -15,6 +16,7 @@ public class GameImportService(
     IDivisionRepository divisionRepository,
     IBlobRepository blobRepository,
     IBlobStorage blobStorage,
+    IKoHGameService kohGameService,
     ILogger<GameImportService> logger)
 {
     /// <summary>
@@ -420,6 +422,16 @@ public class GameImportService(
 
         // Create challenge
         challenge = await challengeRepository.CreateChallenge(game, challenge, ct);
+
+        if (transferChallenge.Type.IsKingOfTheHill())
+        {
+            var koh = transferChallenge.KoH ?? new();
+            var update = await kohGameService.UpdateScoringAsync(challenge.Id, koh.ResultType,
+                koh.Settlement, koh.HighPoints, koh.LowPoints, koh.Decay, koh.RankLimit, ct);
+
+            if (update.Status != KoHScoringUpdateStatus.Success)
+                throw new InvalidOperationException("The imported KoH scoring configuration is invalid");
+        }
 
         // Import attachment if exists
         if (transferChallenge.Attachment is not null)

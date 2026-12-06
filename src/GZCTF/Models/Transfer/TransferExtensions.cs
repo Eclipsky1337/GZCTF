@@ -108,6 +108,19 @@ public static class TransferExtensions
                 transfer.Attachment = challenge.Attachment.ToTransfer();
             }
 
+            if (challenge.Type.IsKingOfTheHill() && challenge.KoHState is { } koh)
+            {
+                transfer.KoH = new KoHSection
+                {
+                    ResultType = koh.ResultType,
+                    Settlement = koh.Settlement,
+                    HighPoints = koh.HighPoints,
+                    LowPoints = koh.LowPoints,
+                    Decay = koh.Decay,
+                    RankLimit = koh.RankLimit
+                };
+            }
+
             // Container configuration (only for container challenges)
             if (challenge.Type.IsContainer())
             {

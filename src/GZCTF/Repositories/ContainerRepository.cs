@@ -36,7 +36,11 @@ public class ContainerRepository(
         .ToArray();
 
     public Task<Container[]> GetDyingContainers(CancellationToken token = default) =>
-        Context.Containers.Where(c => c.ExpectStopAt < DateTimeOffset.UtcNow).ToArrayAsync(token);
+        Context.Containers
+            .Where(c => c.ExpectStopAt < DateTimeOffset.UtcNow &&
+                        !Context.KoHGameStates.Any(s => s.ContainerId == c.Id) &&
+                        !Context.KoHTestSessions.Any(s => s.ContainerId == c.Id))
+            .ToArrayAsync(token);
 
     public Task ExtendLifetime(Container container, TimeSpan time, CancellationToken token = default)
     {

@@ -107,6 +107,27 @@
       "title": "Writeup Management",
       "unsubmitted": "Not yet submitted",
       "unsubmitted_note": "Your team has not submitted yet"
+    },
+    "scoreboard": {
+      "jeopardy": "Jeopardy",
+      "koh": "KOH",
+      "total": "Total"
+    },
+    "koh": {
+      "title": "King of the Hill",
+      "total": "Total",
+      "empty": "No King of the Hill scores yet",
+      "your_token": "Your token",
+      "copy_token": "Copy token",
+      "last_delta": "Last unit delta: {{delta}}",
+      "points": "Points",
+      "last_unit_delta": "Last unit delta",
+      "last_report": "Last report",
+      "jeopardy_score": "Jeopardy",
+      "koh_score": "KoH",
+      "copied": "Copied",
+      "last_round_score": "Last round score",
+      "updated_at": "Updated at"
     }
   },
   "event": {

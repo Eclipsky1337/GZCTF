@@ -276,6 +276,51 @@ public enum ParticipationStatus : byte
     Unsubmitted = 4
 }
 
+/// <summary>
+/// How a KoH Game backend reports results
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<KoHResultType>))]
+public enum KoHResultType : byte
+{
+    /// <summary>
+    /// The backend reports a rank per participation
+    /// </summary>
+    Rank = 0,
+
+    /// <summary>
+    /// The backend reports a score per participation
+    /// </summary>
+    Score = 1
+}
+
+/// <summary>
+/// How KoH Game settlement units are combined
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<KoHSettlement>))]
+public enum KoHSettlement : byte
+{
+    /// <summary>
+    /// One cumulative snapshot under roundId "main"; the latest revision wins
+    /// </summary>
+    Snapshot = 0,
+
+    /// <summary>
+    /// Each roundId is an incremental unit; all units are summed
+    /// </summary>
+    RoundSum = 1
+}
+
+/// <summary>
+/// TCP reachability of a KoH game container
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<KoHHealthStatus>))]
+public enum KoHHealthStatus : byte
+{
+    Unknown = 0,
+    Healthy = 1,
+    Unhealthy = 2
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ChallengeType>))]
 public enum ChallengeType : byte
 {
@@ -301,7 +346,13 @@ public enum ChallengeType : byte
     /// Dynamic container challenge
     /// Randomly distribute containers, dynamic flag passed in via environment variables
     /// </summary>
-    DynamicContainer = 0b11
+    DynamicContainer = 0b11,
+
+    /// <summary>
+    /// King of the Hill Game challenge
+    /// One platform-managed shared backend container per challenge; results are reported by the backend
+    /// </summary>
+    KingOfTheHill = 0b101
 }
 
 public static class ChallengeTypeExtensions
@@ -327,6 +378,16 @@ public static class ChallengeTypeExtensions
         /// Is it a container challenge
         /// </summary>
         public bool IsContainer() => ((byte)type & 0b01) != 0;
+
+        /// <summary>
+        /// Is it a King of the Hill Game challenge
+        /// </summary>
+        public bool IsKingOfTheHill() => type == ChallengeType.KingOfTheHill;
+
+        /// <summary>
+        /// Does each team run its own container for this challenge
+        /// </summary>
+        public bool HasTeamContainer() => type.IsContainer() && !type.IsKingOfTheHill();
     }
 }
 

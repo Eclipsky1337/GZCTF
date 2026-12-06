@@ -30,6 +30,7 @@ interface InstanceEntryProps {
   label?: string
   context: ClientFlagContext
   disabled?: boolean
+  hideActions?: boolean
   onCreate?: () => void
   onExtend?: () => void
   onDestroy?: () => void
@@ -80,7 +81,7 @@ const Countdown: FC<CountdownProps> = (props) => {
 }
 
 export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
-  const { test: isPreview, label, context, disabled, onCreate, onDestroy } = props
+  const { test: isPreview, label, context, disabled, hideActions, onCreate, onDestroy } = props
   const { wsrx, wsrxState, wsrxOptions } = useWsrx()
 
   const { config } = useConfig()
@@ -178,6 +179,13 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
   }
 
   if (!withContainer) {
+    if (hideActions)
+      return (
+        <Text size="sm" c="dimmed" fw="bold">
+          {t('challenge.content.instance.koh_not_running')}
+        </Text>
+      )
+
     return isPreview ? (
       <Text size="md" c="dimmed" fw="bold" pt={30}>
         {t('challenge.content.instance.test.no_container')}
@@ -274,7 +282,7 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
         }
         rightSectionWidth={isWsrxUsable ? '6.5rem' : '5rem'}
       />
-      {!isPreview && (
+      {!isPreview && !hideActions && (
         <Group justify="space-between" wrap="nowrap">
           <Stack align="left" gap={0}>
             <Text size="sm" fw={600}>

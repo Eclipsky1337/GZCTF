@@ -1133,4 +1133,52 @@
   <data name="Model_PasskeyNameTooLong" xml:space="preserve">
     <value>通行密钥名称不能超过 {1} 个字符</value>
   </data>
+  <data name="KoHGame_InvalidReporterToken" xml:space="preserve">
+    <value>KoH 上报凭据无效</value>
+  </data>
+  <data name="KoHGame_TeamNotEligible" xml:space="preserve">
+    <value>队伍没有参加此挑战的资格</value>
+  </data>
+  <data name="KoHGame_OutsideScoringWindow" xml:space="preserve">
+    <value>当前不在计分时间窗口内</value>
+  </data>
+  <data name="KoHGame_RevisionConflict" xml:space="preserve">
+    <value>该修订与已接受的报告冲突</value>
+  </data>
+  <data name="KoHGame_StaleRevision" xml:space="preserve">
+    <value>该修订已过期</value>
+  </data>
+  <data name="KoHGame_InvalidReport" xml:space="preserve">
+    <value>KoH 报告无效</value>
+  </data>
+  <data name="KoHGame_InvalidConfiguration" xml:space="preserve">
+    <value>KoH 计分配置无效</value>
+  </data>
+  <data name="KoHGame_ConfigurationLocked" xml:space="preserve">
+    <value>首份正式报告后不能修改结果类型和结算模式</value>
+  </data>
+  <data name="KoHGame_ResetRequiresStopped" xml:space="preserve">
+    <value>请先禁用题目或结束比赛，再重置 KoH 数据</value>
+  </data>
+  <data name="KoHGame_CleanupRequiresEnded" xml:space="preserve">
+    <value>只能在比赛结束后清理 KoH 资源</value>
+  </data>
+  <data name="KoHGame_ReopenRequiresReset" xml:space="preserve">
+    <value>该比赛的 KoH 资源已被清理，请先重置相关题目再重新开放比赛</value>
+  </data>
+  <data name="Scoreboard_KoH" xml:space="preserve">
+    <value>King of the Hill</value>
+  </data>
+  <data name="Scoreboard_Total" xml:space="preserve">
+    <value>总榜</value>
+  </data>
+  <data name="Header_LastUnitDelta" xml:space="preserve">
+    <value>上一单元加分</value>
+  </data>
+  <data name="Header_JeopardyScore" xml:space="preserve">
+    <value>Jeopardy 得分</value>
+  </data>
+  <data name="Header_KoHScore" xml:space="preserve">
+    <value>KoH 得分</value>
+  </data>
 </root>

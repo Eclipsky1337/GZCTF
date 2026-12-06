@@ -12,18 +12,20 @@ import {
   ScrollAreaAutosize,
   Input,
 } from '@mantine/core'
-import { mdiLightbulbOnOutline, mdiOpenInNew, mdiPackageVariantClosed } from '@mdi/js'
+import { mdiCrown, mdiLightbulbOnOutline, mdiOpenInNew, mdiPackageVariantClosed } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import duration from 'dayjs/plugin/duration'
 import { FC, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InstanceEntry } from '@Components/InstanceEntry'
+import { KoHChallengePanel } from '@Components/KoHChallengePanel'
 import { ContentPlaceholder, InlineMarkdown, Markdown } from '@Components/MarkdownRenderer'
 import { useLanguage } from '@Utils/I18n'
 import { ChallengeCategoryItemProps } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { ChallengeDetailModel, ChallengeType } from '@Api'
+import { KoHChallengeDetailModel } from '@ApiKoH'
 import classes from '@Styles/ChallengeModal.module.css'
 import misc from '@Styles/Misc.module.css'
 
@@ -88,6 +90,7 @@ export interface ChallengeModalProps extends ModalProps {
   gameTitle?: string
   gameEnded?: boolean
   practiceMode?: boolean
+  koH?: KoHChallengeDetailModel
   flag: string
   setFlag: (value: string | React.ChangeEvent<any> | null | undefined) => void
   onCreate: () => void
@@ -106,6 +109,7 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     gameTitle,
     gameEnded,
     practiceMode,
+    koH,
     flag,
     setFlag,
     onCreate,
@@ -133,8 +137,13 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
 
   const isLimitReached = (challenge?.limit && (challenge.attempts ?? 0) >= challenge.limit) || false
 
+  const isKoH = challenge?.type === ChallengeType.KingOfTheHill
+
   const isContainer =
     challenge?.type === ChallengeType.StaticContainer || challenge?.type === ChallengeType.DynamicContainer
+
+  const displayedScore = challenge?.score ?? 0
+  const formattedScore = Number.isInteger(displayedScore) ? displayedScore.toString() : displayedScore.toFixed(4)
 
   const title = (
     <Stack gap="xs">
@@ -145,9 +154,18 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
             {challenge?.title ?? ''}
           </Title>
         </Group>
-        <Text miw="6rem" fw="bold" ff="monospace" ta="right">
-          {challenge?.score ?? 0} pts
-        </Text>
+        {isKoH ? (
+          <Group gap={4} wrap="nowrap" justify="flex-end" w="6rem">
+            <Icon path={mdiCrown} size={1} color="var(--mantine-color-violet-6)" />
+            <Text fw="bold" ff="monospace">
+              KOH
+            </Text>
+          </Group>
+        ) : (
+          <Text miw="6rem" fw="bold" ff="monospace" ta="right">
+            {formattedScore} pts
+          </Text>
+        )}
       </Group>
       <Divider size="md" color={cateData?.color} />
     </Stack>
@@ -212,7 +230,17 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     </Group>
   )
 
-  const withInstance = isContainer && challenge?.context
+  const withInstance = isContainer && !isKoH && challenge?.context
+
+  const koHSection = isKoH && <KoHChallengePanel koH={koH} gameTitle={gameTitle} />
+
+  const koHExpired = isKoH && isDeadlinePassed && deadlineTime && (
+    <Text size="xs" c="red">
+      {t('challenge.content.deadline.expired', {
+        deadline: deadlineTime.locale(locale).format('L LTS'),
+      })}
+    </Text>
+  )
 
   const instance = withInstance && (
     <InstanceEntry
@@ -259,36 +287,42 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
 
   const footer = (
     <Stack gap="xs" className={classes.footer}>
-      {(withAttachment || withInstance || withDeadline) && (
+      {(withAttachment || withInstance || withDeadline || isKoH) && (
         <>
           <Divider mb={attemptsInfo ? '0.2rem' : undefined} />
           {attachment}
           {instance}
+          {koHExpired}
+          {koHSection}
           {deadline}
         </>
       )}
-      <Divider label={attemptsInfo} my={attemptsInfo ? '-0.4rem' : undefined} />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!solved && canSubmitDespiteDeadline) {
-            onSubmitFlag()
-          }
-        }}
-      >
-        <Group justify="space-between" gap="sm" align="flex-end">
-          <TextInput
-            placeholder={placeholder}
-            value={inputValue}
-            disabled={inputDisabled}
-            onChange={setFlag}
-            classNames={{ root: misc.flexGrow, input: misc.ffmono }}
-          />
-          <Button miw="6rem" type="submit" disabled={inputDisabled}>
-            {t('challenge.button.submit_flag')}
-          </Button>
-        </Group>
-      </form>
+      {!isKoH && (
+        <>
+          <Divider label={attemptsInfo} my={attemptsInfo ? '-0.4rem' : undefined} />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!solved && canSubmitDespiteDeadline) {
+                onSubmitFlag()
+              }
+            }}
+          >
+            <Group justify="space-between" gap="sm" align="flex-end">
+              <TextInput
+                placeholder={placeholder}
+                value={inputValue}
+                disabled={inputDisabled}
+                onChange={setFlag}
+                classNames={{ root: misc.flexGrow, input: misc.ffmono }}
+              />
+              <Button miw="6rem" type="submit" disabled={inputDisabled}>
+                {t('challenge.button.submit_flag')}
+              </Button>
+            </Group>
+          </form>
+        </>
+      )}
     </Stack>
   )
 

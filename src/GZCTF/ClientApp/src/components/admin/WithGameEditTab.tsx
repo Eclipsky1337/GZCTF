@@ -2,6 +2,7 @@ import { Button, Group, GroupProps, LoadingOverlay, Stack, Tabs } from '@mantine
 import {
   mdiAccountGroupOutline,
   mdiBullhornOutline,
+  mdiCrown,
   mdiFileDocumentCheckOutline,
   mdiFlagOutline,
   mdiKeyboardBackspace,
@@ -44,6 +45,7 @@ export const WithGameEditTab: FC<GameEditTabProps> = ({
     { icon: mdiTagOutline, title: t('admin.tab.games.divisions'), path: 'divisions' },
     { icon: mdiAccountGroupOutline, title: t('admin.tab.games.review'), path: 'review' },
     { icon: mdiFileDocumentCheckOutline, title: t('admin.tab.games.writeups'), path: 'writeups' },
+    { icon: mdiCrown, title: t('admin.tab.games.koh'), path: 'koh' },
   ]
 
   const getTab = (path: string) => pages.find((page) => path.includes(page.path))

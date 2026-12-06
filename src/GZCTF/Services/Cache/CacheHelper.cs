@@ -257,6 +257,21 @@ public static class CacheKey
     public static string GameCache(int id) => $"_GameCache_{id}";
 
     /// <summary>
+    /// King of the Hill scoreboard
+    /// </summary>
+    public static string KoHScoreboard(int id) => $"_KoHScoreboard_v1_{id}";
+
+    /// <summary>
+    /// King of the Hill timeline
+    /// </summary>
+    public static string KoHTimeline(int id) => $"_KoHTimeline_v1_{id}";
+
+    /// <summary>
+    /// Combined Jeopardy + KoH scoreboard
+    /// </summary>
+    public static string TotalScoreboard(int id) => $"_TotalScoreboard_v1_{id}";
+
+    /// <summary>
     /// Game notice cache
     /// </summary>
     public static string GameNotice(int id) => $"_GameNotice_{id}";

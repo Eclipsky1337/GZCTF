@@ -65,6 +65,17 @@ namespace GZCTF.Utils;
 [JsonSerializable(typeof(ApiToken))]
 [JsonSerializable(typeof(ApiTokenResponse))]
 [JsonSerializable(typeof(ApiToken[]))]
+[JsonSerializable(typeof(KoHTeamVerificationModel))]
+[JsonSerializable(typeof(KoHGameReportResponse))]
+[JsonSerializable(typeof(RequestResponse<KoHGameError>))]
+[JsonSerializable(typeof(List<KoHRawResult>))]
+[JsonSerializable(typeof(KoHScoreboardModel))]
+[JsonSerializable(typeof(KoHTimelineModel))]
+[JsonSerializable(typeof(TotalScoreboardModel))]
+[JsonSerializable(typeof(KoHChallengeDetailModel))]
+[JsonSerializable(typeof(KoHAdminStateModel))]
+[JsonSerializable(typeof(KoHAdminChallengeModel))]
+[JsonSerializable(typeof(KoHTestSessionModel))]
 internal sealed partial class AppJsonSerializerContext : JsonSerializerContext;
 
 public class DateTimeOffsetJsonConverter : JsonConverter<DateTimeOffset>

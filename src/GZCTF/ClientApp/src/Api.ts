@@ -10,64 +10,6 @@
  * ---------------------------------------------------------------
  */
 
-/** Request token for passkey operations */
-export interface PasskeyAntiforgeryModel {
-  /** Send in the X-CSRF-TOKEN header together with the matching antiforgery cookie */
-  token: string;
-}
-
-/** WebAuthn credential returned by the browser */
-export interface PasskeyCredentialModel {
-  /**
-   * Serialized public-key credential with base64url-encoded binary fields
-   * @minLength 1
-   * @maxLength 65536
-   */
-  credentialJson: string;
-}
-
-/** Public metadata for a registered passkey. Credential material is never returned. */
-export interface PasskeyModel {
-  /** Base64url-encoded credential ID */
-  credentialId: string;
-  /** User-assigned passkey name */
-  name?: string | null;
-  /**
-   * Creation time
-   * @format uint64
-   */
-  createdAt?: number;
-}
-
-/** Current password confirmation for passkey registration */
-export interface PasskeyCreationModel {
-  /**
-   * Current password, encrypted when API encryption is enabled
-   * @minLength 1
-   */
-  password: string;
-}
-
-/** A new passkey and its user-assigned name */
-export type PasskeyRegistrationModel = PasskeyCredentialModel & {
-  /**
-   * Passkey name
-   * @minLength 1
-   * @maxLength 100
-   */
-  name: string;
-};
-
-/** Update a passkey's display name */
-export interface PasskeyRenameModel {
-  /**
-   * New passkey name
-   * @minLength 1
-   * @maxLength 100
-   */
-  name: string;
-}
-
 export enum CaptchaProvider {
   None = "None",
   HashPow = "HashPow",
@@ -131,6 +73,7 @@ export enum ChallengeType {
   StaticContainer = "StaticContainer",
   DynamicAttachment = "DynamicAttachment",
   DynamicContainer = "DynamicContainer",
+  KingOfTheHill = "KingOfTheHill",
 }
 
 /** Game participant permission */
@@ -154,6 +97,25 @@ export enum NoticeType {
   ThirdBlood = "ThirdBlood",
   NewHint = "NewHint",
   NewChallenge = "NewChallenge",
+}
+
+/** TCP reachability of a KoH game container */
+export enum KoHHealthStatus {
+  Unknown = "Unknown",
+  Healthy = "Healthy",
+  Unhealthy = "Unhealthy",
+}
+
+/** How KoH Game settlement units are combined */
+export enum KoHSettlement {
+  Snapshot = "Snapshot",
+  RoundSum = "RoundSum",
+}
+
+/** How a KoH Game backend reports results */
+export enum KoHResultType {
+  Rank = "Rank",
+  Score = "Score",
 }
 
 /** Challenge category */
@@ -1058,6 +1020,144 @@ export interface ArrayResponseOfGameInfoModel {
   total?: number;
 }
 
+export interface KoHAdminStateModel {
+  /** @format uint64 */
+  updateTimeUtc?: number;
+  gameEnded?: boolean;
+  canCleanupResources?: boolean;
+  challenges?: KoHAdminChallengeModel[];
+  teams?: KoHTeamScoreRow[];
+  divisions?: KoHDivisionItem[];
+}
+
+export interface KoHAdminChallengeModel {
+  /** @format int32 */
+  challengeId?: number;
+  title?: string;
+  isEnabled?: boolean;
+  /** How a KoH Game backend reports results */
+  resultType?: KoHResultType;
+  /** How KoH Game settlement units are combined */
+  settlement?: KoHSettlement;
+  /** @format decimal */
+  highPoints?: number;
+  /** @format decimal */
+  lowPoints?: number;
+  /** @format decimal */
+  decay?: number;
+  /** @format int32 */
+  rankLimit?: number | null;
+  /** @format int32 */
+  configVersion?: number;
+  /** @format uint64 */
+  reporterUpdatedAt?: number | null;
+  /** The container can be restarted while the scoring window is open. */
+  canRestart?: boolean;
+  /** The game can be reset (volume + live reports) once it is stopped. */
+  canReset?: boolean;
+  /** @format uint64 */
+  resourcesDeletedAt?: number | null;
+  containerEntry?: string | null;
+  containerRunning?: boolean;
+  /** TCP reachability of a KoH game container */
+  healthStatus?: KoHHealthStatus;
+  /** @format uint64 */
+  healthCheckedAt?: number | null;
+  /** @format uint64 */
+  lastReportAt?: number | null;
+  /** @format int32 */
+  reportCount?: number;
+  testSession?: KoHTestSessionModel | null;
+  /** @format uint64 */
+  testLastReportAt?: number | null;
+  /** @format int32 */
+  testReportCount?: number;
+  units?: KoHAdminUnitModel[];
+  testUnits?: KoHAdminUnitModel[];
+}
+
+export interface KoHTestSessionModel {
+  /** @format guid */
+  sessionId?: string;
+  /** @format uint64 */
+  createdAt?: number;
+  /** @format uint64 */
+  expiresAt?: number;
+  containerEntry?: string | null;
+  teams?: KoHTestTeamModel[];
+}
+
+export interface KoHTestTeamModel {
+  /** @format int32 */
+  participationId?: number;
+  teamName?: string;
+  token?: string;
+}
+
+export interface KoHAdminUnitModel {
+  /** @format int64 */
+  unitId?: number;
+  roundId?: string;
+  /** @format int32 */
+  sequence?: number;
+  /** @format int32 */
+  revision?: number;
+  effective?: boolean;
+  /** @format uint64 */
+  acceptedAt?: number;
+  results?: KoHAdminResultItem[];
+}
+
+export interface KoHAdminResultItem {
+  /** @format int32 */
+  participationId?: number;
+  teamName?: string | null;
+  /** @format int32 */
+  rank?: number | null;
+  /** @format decimal */
+  score?: number | null;
+  /** @format decimal */
+  points?: number;
+}
+
+export interface KoHTeamScoreRow {
+  /** @format int32 */
+  rank: number;
+  /** @format int32 */
+  divisionRank?: number | null;
+  /** @format int32 */
+  teamId: number;
+  /** @minLength 1 */
+  teamName: string;
+  /** @format int32 */
+  divisionId?: number | null;
+  division?: string | null;
+  avatar?: string | null;
+  /** @format decimal */
+  total: number;
+  /** @format decimal */
+  lastUnitDelta: number;
+  challenges: KoHChallengeScore[];
+}
+
+export interface KoHChallengeScore {
+  /** @format int32 */
+  challengeId: number;
+  /** @format decimal */
+  points: number;
+  /** @format decimal */
+  lastUnitDelta: number;
+  /** @format uint64 */
+  lastReportAt?: number | null;
+}
+
+export interface KoHDivisionItem {
+  /** @format int32 */
+  id: number;
+  /** @minLength 1 */
+  name: string;
+}
+
 /**
  * Game notice, which will be sent to the client.
  * Information includes first, second, and third blood notifications, hint release notifications, challenging opening notifications, etc.
@@ -1228,6 +1328,23 @@ export interface ChallengeEditDetailModel {
   exposePort?: number | null;
   /** Container network mode */
   networkMode?: NetworkMode | null;
+  /**
+   * KoH state ID, null before the state is created
+   * @format guid
+   */
+  koHStateId?: string | null;
+  /** How a KoH Game backend reports results */
+  koHResultType?: KoHResultType;
+  /** How KoH Game settlement units are combined */
+  koHSettlement?: KoHSettlement;
+  /** @format decimal */
+  koHHighPoints?: number;
+  /** @format decimal */
+  koHLowPoints?: number;
+  /** @format decimal */
+  koHDecay?: number;
+  /** @format int32 */
+  koHRankLimit?: number | null;
   /** Whether to record traffic */
   enableTrafficCapture?: boolean | null;
   /** Whether to disable blood bonus */
@@ -1409,6 +1526,39 @@ export interface ChallengeUpdateModel {
   exposePort?: number | null;
   /** Container network mode */
   networkMode?: NetworkMode | null;
+  /** KoH result type; locked after the first live report */
+  koHResultType?: KoHResultType | null;
+  /** KoH settlement mode; locked after the first live report */
+  koHSettlement?: KoHSettlement | null;
+  /**
+   * KoH points for rank 1
+   * @format decimal
+   * @min 0
+   * @max 1000000000
+   */
+  koHHighPoints?: number | null;
+  /**
+   * KoH lower bound of the rank decay curve
+   * @format decimal
+   * @min 0
+   * @max 1000000000
+   */
+  koHLowPoints?: number | null;
+  /**
+   * KoH rank decay factor
+   * @format decimal
+   * @min 0
+   * @max 1
+   */
+  koHDecay?: number | null;
+  /**
+   * Maximum scoring rank; zero clears the limit
+   * @format int32
+   * @min 0
+   * @max 2147483647
+   */
+  koHRankLimit?: number | null;
+  hasKoHConfiguration?: boolean;
   /** Is traffic capture enabled (disabled by default) */
   enableTrafficCapture?: boolean | null;
   /** Is blood bonus disabled (enable by default) */
@@ -1773,6 +1923,8 @@ export interface ChallengeInfo {
   title: string;
   /** Challenge category */
   category: ChallengeCategory;
+  /** Challenge type */
+  type: ChallengeType;
   /**
    * Challenge score
    * @format int32
@@ -1812,6 +1964,88 @@ export interface Blood {
    * @format uint64
    */
   submitTimeUtc?: number | null;
+}
+
+export interface KoHScoreboardModel {
+  /** @format uint64 */
+  updateTimeUtc?: number;
+  challenges?: KoHChallengeInfo[];
+  teams?: KoHTeamScoreRow[];
+  divisions?: KoHDivisionItem[];
+}
+
+export interface KoHChallengeInfo {
+  /** @format int32 */
+  challengeId: number;
+  /** @minLength 1 */
+  title: string;
+  /** Challenge category */
+  category: ChallengeCategory;
+  /** How a KoH Game backend reports results */
+  resultType: KoHResultType;
+  /** How KoH Game settlement units are combined */
+  settlement: KoHSettlement;
+  /** @format uint64 */
+  lastReportAt?: number | null;
+  lastUnit?: string | null;
+  /** @format int32 */
+  lastUnitSequence?: number | null;
+}
+
+export interface KoHTimelineModel {
+  /** @minLength 1 */
+  scope: string;
+  divisions: KoHTimelineDivision[];
+}
+
+export interface KoHTimelineDivision {
+  /** @format int32 */
+  divisionId: number;
+  teams: KoHTeamTimeline[];
+}
+
+export interface KoHTeamTimeline {
+  /** @format int32 */
+  teamId: number;
+  /** @minLength 1 */
+  teamName: string;
+  division?: string | null;
+  items: KoHTimelinePoint[];
+}
+
+export interface KoHTimelinePoint {
+  /** @format uint64 */
+  time: number;
+  /** @format decimal */
+  score: number;
+}
+
+export interface TotalScoreboardModel {
+  /** @format uint64 */
+  updateTimeUtc?: number;
+  teams?: TotalTeamScoreRow[];
+  divisions?: KoHDivisionItem[];
+}
+
+export interface TotalTeamScoreRow {
+  /** @format int32 */
+  rank: number;
+  /** @format int32 */
+  divisionRank?: number | null;
+  /** @format int32 */
+  teamId: number;
+  /** @minLength 1 */
+  teamName: string;
+  /** @format int32 */
+  divisionId?: number | null;
+  division?: string | null;
+  avatar?: string | null;
+  /** @format int32 */
+  jeopardyScore: number;
+  /** @format decimal */
+  koHScore: number;
+  /** @format decimal */
+  total: number;
 }
 
 /**
@@ -2061,6 +2295,8 @@ export interface ChallengeDetailModel {
    * @format uint64
    */
   deadline?: number | null;
+  /** King of the Hill information, null for non-KoH challenges */
+  koH?: KoHChallengeDetailModel | null;
 }
 
 export interface ClientFlagContext {
@@ -2078,6 +2314,23 @@ export interface ClientFlagContext {
    * @format int64
    */
   fileSize?: number | null;
+}
+
+/** KoH information attached to the normal challenge detail response. */
+export interface KoHChallengeDetailModel {
+  /** @minLength 1 */
+  teamToken: string;
+  entry?: string | null;
+  /** @format decimal */
+  score?: number;
+  /** @format decimal */
+  lastUnitDelta?: number;
+  /** @format uint64 */
+  lastReportAt?: number | null;
+  /** How a KoH Game backend reports results */
+  resultType: KoHResultType;
+  /** How KoH Game settlement units are combined */
+  settlement: KoHSettlement;
 }
 
 /** Flag submission */
@@ -2188,6 +2441,133 @@ export interface HashPowChallenge {
    * @format int32
    */
   difficulty?: number;
+}
+
+export interface KoHTeamVerificationModel {
+  /** @format int32 */
+  participationId?: number;
+  /** @format int32 */
+  teamId?: number;
+  teamName?: string;
+  /** @format int32 */
+  divisionId?: number | null;
+}
+
+/** Request response */
+export interface RequestResponseOfKoHGameError {
+  /** Response message */
+  title?: string;
+  /** Data */
+  data?: KoHGameError | null;
+  /**
+   * Status code
+   * @format int32
+   */
+  status?: number;
+}
+
+export interface KoHGameError {
+  code?: string;
+  /** @format int32 */
+  currentRevision?: number | null;
+}
+
+/** Reporter request for verifying a team's participation token */
+export interface KoHTeamVerificationRequest {
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
+  teamToken: string;
+}
+
+export interface KoHGameReportResponse {
+  roundId?: string;
+  /** @format int32 */
+  revision?: number;
+  status?: string;
+}
+
+/** Reporter request for one complete settlement unit */
+export interface KoHGameReportRequest {
+  /**
+   * @format int32
+   * @min 1
+   * @max 2147483647
+   */
+  revision?: number;
+  results: KoHGameReportItem[];
+}
+
+/** One raw result supplied by the reporter */
+export interface KoHGameReportItem {
+  /**
+   * Participation ID; negative values are only valid in test sessions
+   * @format int32
+   */
+  participationId?: number;
+  /** @format int32 */
+  rank?: number | null;
+  /** @format decimal */
+  score?: number | null;
+}
+
+/** Request token for passkey operations */
+export interface PasskeyAntiforgeryModel {
+  /** Send in the X-CSRF-TOKEN header together with the matching antiforgery cookie */
+  token: string;
+}
+
+/** WebAuthn credential returned by the browser */
+export interface PasskeyCredentialModel {
+  /**
+   * Serialized public-key credential with base64url-encoded binary fields
+   * @minLength 1
+   * @maxLength 65536
+   */
+  credentialJson: string;
+}
+
+/** Public metadata for a registered passkey. Credential material is never returned. */
+export interface PasskeyModel {
+  /** Base64url-encoded credential ID */
+  credentialId: string;
+  /** User-assigned passkey name */
+  name?: string | null;
+  /**
+   * Creation time
+   * @format uint64
+   */
+  createdAt?: number;
+}
+
+/** Current password confirmation for passkey registration */
+export interface PasskeyCreationModel {
+  /**
+   * Current password, encrypted when API encryption is enabled
+   * @minLength 1
+   */
+  password: string;
+}
+
+/** A new passkey and its user-assigned name */
+export type PasskeyRegistrationModel = PasskeyCredentialModel & {
+  /**
+   * Passkey name
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+};
+
+/** Update a passkey's display name */
+export interface PasskeyRenameModel {
+  /**
+   * New passkey name
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
 }
 
 /** Team information update */
@@ -2412,170 +2792,6 @@ import useSWR, { MutatorOptions, SWRConfiguration, mutate } from "swr";
 export class Api<
   SecurityDataType extends unknown,
 > extends HttpClient<SecurityDataType> {
-  passkey = {
-    /**
-     * @description Creates a protected, short-lived ceremony cookie required by POST /api/passkey.
-     *
-     * @tags Passkey
-     * @name PasskeyCreationOptions
-     * @summary Confirm the current password and start registering a passkey
-     * @request POST:/api/passkey/creation-options
-     */
-    passkeyCreationOptions: (
-      data: PasskeyCreationModel,
-      params: RequestParams = {},
-    ) =>
-      this.request<any, RequestResponse>({
-        path: `/api/passkey/creation-options`,
-        method: "POST",
-        body: data,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Passkey
-     * @name PasskeyList
-     * @summary List the current user's passkeys
-     * @request GET:/api/passkey
-     */
-    passkeyList: (params: RequestParams = {}) =>
-      this.request<PasskeyModel[], RequestResponse>({
-        path: `/api/passkey`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-    usePasskeyList: (options?: SWRConfiguration, doFetch: boolean = true) =>
-      useSWR<PasskeyModel[], RequestResponse>(
-        doFetch ? `/api/passkey` : null,
-        options,
-      ),
-
-    mutatePasskeyList: (
-      data?: PasskeyModel[] | Promise<PasskeyModel[]>,
-      options?: MutatorOptions,
-    ) => mutate<PasskeyModel[]>(`/api/passkey`, data, options),
-
-    /**
-     * No description
-     *
-     * @tags Passkey
-     * @name PasskeyLogIn
-     * @summary Log in using a passkey
-     * @request POST:/api/passkey/login
-     */
-    passkeyLogIn: (data: PasskeyCredentialModel, params: RequestParams = {}) =>
-      this.request<void, RequestResponse>({
-        path: `/api/passkey/login`,
-        method: "POST",
-        body: data,
-        type: ContentType.Json,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Passkey
-     * @name PasskeyRegister
-     * @summary Verify and save a passkey for the current user
-     * @request POST:/api/passkey
-     */
-    passkeyRegister: (
-      data: PasskeyRegistrationModel,
-      params: RequestParams = {},
-    ) =>
-      this.request<void, RequestResponse>({
-        path: `/api/passkey`,
-        method: "POST",
-        body: data,
-        type: ContentType.Json,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Passkey
-     * @name PasskeyRemove
-     * @summary Remove one of the current user's passkeys
-     * @request DELETE:/api/passkey/{credentialId}
-     */
-    passkeyRemove: (credentialId: string, params: RequestParams = {}) =>
-      this.request<void, RequestResponse | ProblemDetails>({
-        path: `/api/passkey/${credentialId}`,
-        method: "DELETE",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Passkey
-     * @name PasskeyRename
-     * @summary Rename one of the current user's passkeys
-     * @request PUT:/api/passkey/{credentialId}
-     */
-    passkeyRename: (
-      credentialId: string,
-      data: PasskeyRenameModel,
-      params: RequestParams = {},
-    ) =>
-      this.request<void, RequestResponse | ProblemDetails>({
-        path: `/api/passkey/${credentialId}`,
-        method: "PUT",
-        body: data,
-        type: ContentType.Json,
-        ...params,
-      }),
-
-    /**
-     * @description Creates a protected, short-lived ceremony cookie required by POST /api/passkey/login.
-     *
-     * @tags Passkey
-     * @name PasskeyRequestOptions
-     * @summary Start username-less passkey login
-     * @request POST:/api/passkey/options
-     */
-    passkeyRequestOptions: (params: RequestParams = {}) =>
-      this.request<any, RequestResponse>({
-        path: `/api/passkey/options`,
-        method: "POST",
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Passkey
-     * @name PasskeyToken
-     * @summary Get a CSRF token for passkey operations, including anonymous login
-     * @request GET:/api/passkey/token
-     */
-    passkeyToken: (params: RequestParams = {}) =>
-      this.request<PasskeyAntiforgeryModel, RequestResponse>({
-        path: `/api/passkey/token`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-    usePasskeyToken: (options?: SWRConfiguration, doFetch: boolean = true) =>
-      useSWR<PasskeyAntiforgeryModel, RequestResponse>(
-        doFetch ? `/api/passkey/token` : null,
-        options,
-      ),
-
-    mutatePasskeyToken: (
-      data?: PasskeyAntiforgeryModel | Promise<PasskeyAntiforgeryModel>,
-      options?: MutatorOptions,
-    ) => mutate<PasskeyAntiforgeryModel>(`/api/passkey/token`, data, options),
-  };
-
   account = {
     /**
      * @description Use this API to update user's avatar. User permissions required.
@@ -3767,6 +3983,21 @@ export class Api<
       }),
 
     /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditCleanupKoHGameResources
+     * @summary Delete live volumes and Secrets of every KoH challenge after the game has ended
+     * @request POST:/api/edit/games/{id}/koh/cleanup
+     */
+    editCleanupKoHGameResources: (id: number, params: RequestParams = {}) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/koh/cleanup`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
      * @description Add a new division for a game; requires administrator privileges
      *
      * @tags Edit
@@ -3784,6 +4015,26 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditCreateKoHTestSession
+     * @summary Create a temporary KoH Game test session
+     * @request POST:/api/edit/games/{id}/challenges/{cId}/koh/testsession
+     */
+    editCreateKoHTestSession: (
+      id: number,
+      cId: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<KoHTestSessionModel, RequestResponse>({
+        path: `/api/edit/games/${id}/challenges/${cId}/koh/testsession`,
+        method: "POST",
         format: "json",
         ...params,
       }),
@@ -3875,6 +4126,25 @@ export class Api<
         path: `/api/edit/games/${id}/writeups`,
         method: "DELETE",
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditDeleteKoHTestSession
+     * @summary Delete the active KoH Game test session
+     * @request DELETE:/api/edit/games/{id}/challenges/{cId}/koh/testsession
+     */
+    editDeleteKoHTestSession: (
+      id: number,
+      cId: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/challenges/${cId}/koh/testsession`,
+        method: "DELETE",
         ...params,
       }),
 
@@ -4207,6 +4477,98 @@ export class Api<
       }),
 
     /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditKoHChallengeState
+     * @summary Get the KoH Game state of one challenge
+     * @request GET:/api/edit/games/{id}/challenges/{cId}/koh
+     */
+    editKoHChallengeState: (
+      id: number,
+      cId: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<KoHAdminChallengeModel, RequestResponse>({
+        path: `/api/edit/games/${id}/challenges/${cId}/koh`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useEditKoHChallengeState: (
+      id: number,
+      cId: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<KoHAdminChallengeModel, RequestResponse>(
+        doFetch ? `/api/edit/games/${id}/challenges/${cId}/koh` : null,
+        options,
+      ),
+
+    mutateEditKoHChallengeState: (
+      id: number,
+      cId: number,
+      data?: KoHAdminChallengeModel | Promise<KoHAdminChallengeModel>,
+      options?: MutatorOptions,
+    ) =>
+      mutate<KoHAdminChallengeModel>(
+        `/api/edit/games/${id}/challenges/${cId}/koh`,
+        data,
+        options,
+      ),
+
+    /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditKoHState
+     * @summary Get the KoH Game state of a game
+     * @request GET:/api/edit/games/{id}/koh
+     */
+    editKoHState: (id: number, params: RequestParams = {}) =>
+      this.request<KoHAdminStateModel, RequestResponse>({
+        path: `/api/edit/games/${id}/koh`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useEditKoHState: (
+      id: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<KoHAdminStateModel, RequestResponse>(
+        doFetch ? `/api/edit/games/${id}/koh` : null,
+        options,
+      ),
+
+    mutateEditKoHState: (
+      id: number,
+      data?: KoHAdminStateModel | Promise<KoHAdminStateModel>,
+      options?: MutatorOptions,
+    ) => mutate<KoHAdminStateModel>(`/api/edit/games/${id}/koh`, data, options),
+
+    /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditRebuildKoHContainer
+     * @summary Restart the live container of a KoH Game challenge while keeping its volume
+     * @request POST:/api/edit/games/{id}/challenges/{cId}/koh/container/rebuild
+     */
+    editRebuildKoHContainer: (
+      id: number,
+      cId: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/challenges/${cId}/koh/container/rebuild`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
      * @description Deleting a game challenge flag requires administrator privileges
      *
      * @tags Edit
@@ -4243,6 +4605,21 @@ export class Api<
       this.request<void, RequestResponse>({
         path: `/api/edit/games/${id}/challenges/${cId}`,
         method: "DELETE",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditResetKoHGame
+     * @summary Reset the KoH game of a challenge: delete its volume/Secret and clear live reports
+     * @request POST:/api/edit/games/{id}/challenges/{cId}/koh/reset
+     */
+    editResetKoHGame: (id: number, cId: number, params: RequestParams = {}) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/challenges/${cId}/koh/reset`,
+        method: "POST",
         ...params,
       }),
 
@@ -5058,6 +5435,74 @@ export class Api<
       }),
 
     /**
+     * No description
+     *
+     * @tags Game
+     * @name GameKoHScoreboard
+     * @summary Get the King of the Hill scoreboard
+     * @request GET:/api/game/{id}/koh/scoreboard
+     */
+    gameKoHScoreboard: (id: number, params: RequestParams = {}) =>
+      this.request<KoHScoreboardModel, RequestResponse>({
+        path: `/api/game/${id}/koh/scoreboard`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useGameKoHScoreboard: (
+      id: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<KoHScoreboardModel, RequestResponse>(
+        doFetch ? `/api/game/${id}/koh/scoreboard` : null,
+        options,
+      ),
+
+    mutateGameKoHScoreboard: (
+      id: number,
+      data?: KoHScoreboardModel | Promise<KoHScoreboardModel>,
+      options?: MutatorOptions,
+    ) =>
+      mutate<KoHScoreboardModel>(
+        `/api/game/${id}/koh/scoreboard`,
+        data,
+        options,
+      ),
+
+    /**
+     * No description
+     *
+     * @tags Game
+     * @name GameKoHTimeline
+     * @summary Get the King of the Hill score timeline
+     * @request GET:/api/game/{id}/koh/timeline
+     */
+    gameKoHTimeline: (id: number, params: RequestParams = {}) =>
+      this.request<KoHTimelineModel, RequestResponse>({
+        path: `/api/game/${id}/koh/timeline`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useGameKoHTimeline: (
+      id: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<KoHTimelineModel, RequestResponse>(
+        doFetch ? `/api/game/${id}/koh/timeline` : null,
+        options,
+      ),
+
+    mutateGameKoHTimeline: (
+      id: number,
+      data?: KoHTimelineModel | Promise<KoHTimelineModel>,
+      options?: MutatorOptions,
+    ) =>
+      mutate<KoHTimelineModel>(`/api/game/${id}/koh/timeline`, data, options),
+
+    /**
      * @description Leave a game; requires User permission
      *
      * @tags Game
@@ -5494,6 +5939,42 @@ export class Api<
         type: ContentType.FormData,
         ...params,
       }),
+
+    /**
+     * No description
+     *
+     * @tags Game
+     * @name GameTotalScoreboard
+     * @summary Get the combined Jeopardy + KoH scoreboard
+     * @request GET:/api/game/{id}/total/scoreboard
+     */
+    gameTotalScoreboard: (id: number, params: RequestParams = {}) =>
+      this.request<TotalScoreboardModel, RequestResponse>({
+        path: `/api/game/${id}/total/scoreboard`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useGameTotalScoreboard: (
+      id: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<TotalScoreboardModel, RequestResponse>(
+        doFetch ? `/api/game/${id}/total/scoreboard` : null,
+        options,
+      ),
+
+    mutateGameTotalScoreboard: (
+      id: number,
+      data?: TotalScoreboardModel | Promise<TotalScoreboardModel>,
+      options?: MutatorOptions,
+    ) =>
+      mutate<TotalScoreboardModel>(
+        `/api/game/${id}/total/scoreboard`,
+        data,
+        options,
+      ),
   };
   info = {
     /**
@@ -5661,6 +6142,213 @@ export class Api<
       data?: HashPowChallenge | Promise<HashPowChallenge>,
       options?: MutatorOptions,
     ) => mutate<HashPowChallenge>(`/api/captcha/powchallenge`, data, options),
+  };
+  koH = {
+    /**
+     * No description
+     *
+     * @tags KoH
+     * @name KoHReport
+     * @summary Accepts a complete revision of one settlement unit.
+     * @request PUT:/api/koh/results/{roundId}
+     */
+    koHReport: (
+      roundId: string,
+      data: KoHGameReportRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<KoHGameReportResponse, RequestResponseOfKoHGameError>({
+        path: `/api/koh/results/${roundId}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags KoH
+     * @name KoHVerifyTeam
+     * @summary Verifies a team's participation token for this Game challenge.
+     * @request POST:/api/koh/verify-team
+     */
+    koHVerifyTeam: (
+      data: KoHTeamVerificationRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<KoHTeamVerificationModel, RequestResponseOfKoHGameError>({
+        path: `/api/koh/verify-team`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+  };
+  passkey = {
+    /**
+     * @description Creates a protected, short-lived ceremony cookie required by POST /api/passkey.
+     *
+     * @tags Passkey
+     * @name PasskeyCreationOptions
+     * @summary Confirm the current password and start registering a passkey
+     * @request POST:/api/passkey/creation-options
+     */
+    passkeyCreationOptions: (
+      data: PasskeyCreationModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<any, RequestResponse>({
+        path: `/api/passkey/creation-options`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyList
+     * @summary List the current user's passkeys
+     * @request GET:/api/passkey
+     */
+    passkeyList: (params: RequestParams = {}) =>
+      this.request<PasskeyModel[], RequestResponse>({
+        path: `/api/passkey`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    usePasskeyList: (options?: SWRConfiguration, doFetch: boolean = true) =>
+      useSWR<PasskeyModel[], RequestResponse>(
+        doFetch ? `/api/passkey` : null,
+        options,
+      ),
+
+    mutatePasskeyList: (
+      data?: PasskeyModel[] | Promise<PasskeyModel[]>,
+      options?: MutatorOptions,
+    ) => mutate<PasskeyModel[]>(`/api/passkey`, data, options),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyLogIn
+     * @summary Log in using a passkey
+     * @request POST:/api/passkey/login
+     */
+    passkeyLogIn: (data: PasskeyCredentialModel, params: RequestParams = {}) =>
+      this.request<void, RequestResponse>({
+        path: `/api/passkey/login`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyRegister
+     * @summary Verify and save a passkey for the current user
+     * @request POST:/api/passkey
+     */
+    passkeyRegister: (
+      data: PasskeyRegistrationModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse>({
+        path: `/api/passkey`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyRemove
+     * @summary Remove one of the current user's passkeys
+     * @request DELETE:/api/passkey/{credentialId}
+     */
+    passkeyRemove: (credentialId: string, params: RequestParams = {}) =>
+      this.request<void, RequestResponse | ProblemDetails>({
+        path: `/api/passkey/${credentialId}`,
+        method: "DELETE",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyRename
+     * @summary Rename one of the current user's passkeys
+     * @request PUT:/api/passkey/{credentialId}
+     */
+    passkeyRename: (
+      credentialId: string,
+      data: PasskeyRenameModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse | ProblemDetails>({
+        path: `/api/passkey/${credentialId}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * @description Creates a protected, short-lived ceremony cookie required by POST /api/passkey/login.
+     *
+     * @tags Passkey
+     * @name PasskeyRequestOptions
+     * @summary Start username-less passkey login
+     * @request POST:/api/passkey/options
+     */
+    passkeyRequestOptions: (params: RequestParams = {}) =>
+      this.request<any, RequestResponse>({
+        path: `/api/passkey/options`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyToken
+     * @summary Get a CSRF token for passkey operations, including anonymous login
+     * @request GET:/api/passkey/token
+     */
+    passkeyToken: (params: RequestParams = {}) =>
+      this.request<PasskeyAntiforgeryModel, RequestResponse>({
+        path: `/api/passkey/token`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    usePasskeyToken: (options?: SWRConfiguration, doFetch: boolean = true) =>
+      useSWR<PasskeyAntiforgeryModel, RequestResponse>(
+        doFetch ? `/api/passkey/token` : null,
+        options,
+      ),
+
+    mutatePasskeyToken: (
+      data?: PasskeyAntiforgeryModel | Promise<PasskeyAntiforgeryModel>,
+      options?: MutatorOptions,
+    ) => mutate<PasskeyAntiforgeryModel>(`/api/passkey/token`, data, options),
   };
   proxy = {
     /**

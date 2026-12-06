@@ -486,6 +486,32 @@ public class KubernetesConfig
     public string? NodeName { get; set; }
 }
 
+/// <summary>
+/// King of the Hill Game runtime configuration
+/// </summary>
+public class KoHGameConfig
+{
+    /// <summary>
+    /// Base URL of the reporter API reachable from game containers
+    /// </summary>
+    public string ApiBase { get; set; } = "http://gzctf.gzctf.svc.cluster.local:8080/api/koh";
+
+    /// <summary>
+    /// Namespace of the platform, allowed by the KoH NetworkPolicy
+    /// </summary>
+    public string PlatformNamespace { get; set; } = "gzctf";
+
+    /// <summary>
+    /// Lifetime of an admin test session in minutes
+    /// </summary>
+    public int TestSessionTtlMinutes { get; set; } = 60;
+
+    /// <summary>
+    /// StorageClass for the live game PVC; null uses the cluster default
+    /// </summary>
+    public string? StorageClassName { get; set; }
+}
+
 public class RegistrySet<T> : Dictionary<string, T>
     where T : class
 {

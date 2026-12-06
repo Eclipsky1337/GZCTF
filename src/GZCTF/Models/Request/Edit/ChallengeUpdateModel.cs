@@ -96,6 +96,44 @@ public class ChallengeUpdateModel
     public NetworkMode? NetworkMode { get; set; }
 
     /// <summary>
+    /// KoH result type; locked after the first live report
+    /// </summary>
+    public KoHResultType? KoHResultType { get; set; }
+
+    /// <summary>
+    /// KoH settlement mode; locked after the first live report
+    /// </summary>
+    public KoHSettlement? KoHSettlement { get; set; }
+
+    /// <summary>
+    /// KoH points for rank 1
+    /// </summary>
+    [Range(typeof(decimal), "0", "1000000000")]
+    public decimal? KoHHighPoints { get; set; }
+
+    /// <summary>
+    /// KoH lower bound of the rank decay curve
+    /// </summary>
+    [Range(typeof(decimal), "0", "1000000000")]
+    public decimal? KoHLowPoints { get; set; }
+
+    /// <summary>
+    /// KoH rank decay factor
+    /// </summary>
+    [Range(typeof(decimal), "0", "1")]
+    public decimal? KoHDecay { get; set; }
+
+    /// <summary>
+    /// Maximum scoring rank; zero clears the limit
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int? KoHRankLimit { get; set; }
+
+    internal bool HasKoHConfiguration =>
+        KoHResultType is not null || KoHSettlement is not null || KoHHighPoints is not null ||
+        KoHLowPoints is not null || KoHDecay is not null || KoHRankLimit is not null;
+
+    /// <summary>
     /// Is traffic capture enabled (disabled by default)
     /// </summary>
     public bool? EnableTrafficCapture { get; set; }

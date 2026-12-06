@@ -31,6 +31,11 @@ public interface IGameChallengeRepository : IRepository
     public Task<GameChallenge[]> GetChallenges(int gameId, CancellationToken token = default);
 
     /// <summary>
+    /// Whether the game has at least one enabled KoH Game challenge
+    /// </summary>
+    public Task<bool> HasKoHChallenges(int gameId, CancellationToken token = default);
+
+    /// <summary>
     /// Get a specific challenge by game ID and challenge ID, without loading Flags
     /// </summary>
     /// <param name="gameId">比赛Id</param>

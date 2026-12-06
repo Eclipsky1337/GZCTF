@@ -62,6 +62,34 @@ public class ChallengeDetailModel
     /// </summary>
     public DateTimeOffset? Deadline { get; set; }
 
+    /// <summary>
+    /// King of the Hill information, null for non-KoH challenges
+    /// </summary>
+    public KoHChallengeDetailModel? KoH { get; set; }
+
+    internal static ChallengeDetailModel FromKoH(GameChallenge challenge, KoHChallengeDetailModel koH) =>
+        new()
+        {
+            Id = challenge.Id,
+            Content = challenge.Content,
+            Hints = challenge.Hints,
+            Score = 0,
+            Category = challenge.Category,
+            Title = challenge.Title,
+            Type = challenge.Type,
+            Limit = challenge.SubmissionLimit,
+            Deadline = challenge.DeadlineUtc,
+            Attempts = 0,
+            Context = new()
+            {
+                InstanceEntry = koH.Entry,
+                CloseTime = null,
+                Url = null,
+                FileSize = null
+            },
+            KoH = koH
+        };
+
     internal static ChallengeDetailModel FromInstance(GameInstance gameInstance, int attemptCount,
         ChallengeInfo? scoreboardChallenge = null) =>
         new()

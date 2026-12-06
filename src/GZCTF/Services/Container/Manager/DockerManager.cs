@@ -523,9 +523,10 @@ public class DockerManager : IContainerManager
                 {
                     ["TeamId"] = config.TeamId,
                     ["UserId"] = config.UserId.ToString(),
-                    ["ChallengeId"] = config.ChallengeId.ToString()
+                    ["ChallengeId"] = config.ChallengeId.ToString(),
+                    ["Role"] = config.Role ?? string.Empty
                 },
-            Name = DockerMetadata.GetName(config),
+            Name = config.Name ?? DockerMetadata.GetName(config),
 
             // GZCTF_FLAG is Per-team dynamic flag issued & audited by the platform.
             //
@@ -543,7 +544,10 @@ public class DockerManager : IContainerManager
             {
                 Memory = config.MemoryLimit * 1024 * 1024,
                 CPUPercent = config.CPUCount * 10,
-                NetworkMode = _meta.NetworkNames[config.NetworkMode]
+                NetworkMode = _meta.NetworkNames[config.NetworkMode],
+                Binds = config.PersistentVolume is null
+                    ? []
+                    : [$"{config.PersistentVolume.Name}:{config.PersistentVolume.MountPath}:rw"]
             }
         };
 
@@ -561,6 +565,9 @@ public class DockerManager : IContainerManager
 
         if (!string.IsNullOrWhiteSpace(config.Flag))
             env.Add($"GZCTF_FLAG={config.Flag}");
+
+        foreach (var (name, value) in config.EnvironmentVariables)
+            env.Add($"{name}={value}");
 
         return env;
     }

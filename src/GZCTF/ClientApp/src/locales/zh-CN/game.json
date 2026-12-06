@@ -107,6 +107,27 @@
       "title": "管理 Writeup",
       "unsubmitted": "尚未提交",
       "unsubmitted_note": "你的队伍尚未提交 Writeup"
+    },
+    "scoreboard": {
+      "jeopardy": "解题",
+      "koh": "KOH",
+      "total": "总分"
+    },
+    "koh": {
+      "title": "King of the Hill",
+      "total": "总分",
+      "empty": "暂无 KoH 得分",
+      "your_token": "你的 token",
+      "copy_token": "复制 token",
+      "last_delta": "上一单元加分：{{delta}}",
+      "points": "得分",
+      "last_unit_delta": "上一单元加分",
+      "last_report": "最后报告",
+      "jeopardy_score": "Jeopardy 得分",
+      "koh_score": "KoH 得分",
+      "copied": "已复制",
+      "last_round_score": "上一轮得分",
+      "updated_at": "更新时间"
     }
   },
   "event": {

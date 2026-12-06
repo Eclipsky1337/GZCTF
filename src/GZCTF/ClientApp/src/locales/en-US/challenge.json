@@ -93,7 +93,8 @@
       },
       "test": {
         "no_container": "Test container is not running"
-      }
+      },
+      "koh_not_running": "The game container is not running"
     },
     "solved": "<1>{{solved}}</1> SOLVES",
     "wrong_flag_hints": [
@@ -189,6 +190,10 @@
     "static_container": {
       "desrc": "Shared containers, any flag can be submitted",
       "label": "Static Container"
+    },
+    "king_of_the_hill": {
+      "label": "King of the Hill",
+      "desrc": "One shared game backend container; results are reported by the backend"
     }
   }
 }

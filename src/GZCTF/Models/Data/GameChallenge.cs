@@ -128,5 +128,10 @@ public class GameChallenge : Challenge
     /// </summary>
     public Game Game { get; set; } = null!;
 
+    /// <summary>
+    /// King of the Hill Game state; null for non-KoH challenges
+    /// </summary>
+    public KoHGameState? KoHState { get; set; }
+
     #endregion Db Relationship
 }

@@ -12,6 +12,7 @@ import { ChallengeCategoryItemProps } from '@Utils/Shared'
 import { useConfig } from '@Hooks/useConfig'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { AnswerResult, ChallengeType, SubmissionType } from '@Api'
+import { ChallengeDetailWithKoH } from '@ApiKoH'
 
 interface GameChallengeModalProps extends ModalProps {
   gameId: number
@@ -252,6 +253,7 @@ export const GameChallengeModal: FC<GameChallengeModalProps> = (props) => {
       {...modalProps}
       gameTitle={gameTitle}
       challenge={challenge ?? { title, score }}
+      koH={(challenge as ChallengeDetailWithKoH | undefined)?.koH}
       cateData={cateData}
       solved={(status !== SubmissionType.Unaccepted && status !== undefined) || solvedChallengeId === challengeId}
       flag={flag}

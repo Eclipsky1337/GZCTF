@@ -12,6 +12,7 @@ using GZCTF.Models.Request.Game;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Cache;
 using GZCTF.Services.Config;
+using GZCTF.Services.KoH;
 using GZCTF.Storage.Interface;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -51,6 +52,7 @@ public class GameController(
     IGameChallengeRepository challengeRepository,
     IGameInstanceRepository gameInstanceRepository,
     IParticipationRepository participationRepository,
+    KoHScoreboardService kohScoreboardService,
     IOptionsSnapshot<ContainerPolicy> containerPolicy,
     IStringLocalizer<Program> localizer) : ControllerBase
 {
@@ -377,6 +379,45 @@ public class GameController(
         ContextHelper.SetCacheHeaders(Response, eTag, lastModified);
 
         return Ok(scoreboard);
+    }
+
+    /// <summary>
+    /// Get the King of the Hill scoreboard
+    /// </summary>
+    [HttpGet("{id:int}/KoH/Scoreboard")]
+    [ProducesResponseType(typeof(KoHScoreboardModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> KoHScoreboard([FromRoute] int id, CancellationToken token)
+    {
+        var (game, result) = await GetStartedKoHGame(id, token);
+        return result ?? Ok(await kohScoreboardService.GetScoreboardAsync(game!, token));
+    }
+
+    /// <summary>
+    /// Get the King of the Hill score timeline
+    /// </summary>
+    [HttpGet("{id:int}/KoH/Timeline")]
+    [ProducesResponseType(typeof(KoHTimelineModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> KoHTimeline([FromRoute] int id, CancellationToken token)
+    {
+        var (game, result) = await GetStartedKoHGame(id, token);
+        return result ?? Ok(await kohScoreboardService.GetTimelineAsync(game!, token));
+    }
+
+    /// <summary>
+    /// Get the combined Jeopardy + KoH scoreboard
+    /// </summary>
+    [HttpGet("{id:int}/Total/Scoreboard")]
+    [ProducesResponseType(typeof(TotalScoreboardModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> TotalScoreboard([FromRoute] int id, CancellationToken token)
+    {
+        var (game, result) = await GetStartedKoHGame(id, token);
+        return result ?? Ok(await kohScoreboardService.GetTotalScoreboardAsync(game!, token));
     }
 
     /// <summary>
@@ -773,6 +814,48 @@ public class GameController(
             challenges = FilterChallengesByPermission(scoreboard.Challenges, division);
         }
 
+        var koHChallenges = await challengeRepository.GetChallenges(id, token);
+        var koHInfos = new List<ChallengeInfo>();
+
+        foreach (var challenge in koHChallenges
+                     .Where(c => c.IsEnabled && c.Type.IsKingOfTheHill())
+                     .OrderBy(c => c.Category)
+                     .ThenBy(c => c.Title))
+        {
+            if (context.Participation!.DivisionId is { } koHDivisionId &&
+                !(await divisionRepository.GetPermission(koHDivisionId, challenge.Id, token))
+                .HasFlag(GamePermission.ViewChallenge))
+                continue;
+
+            koHInfos.Add(new ChallengeInfo
+            {
+                Id = challenge.Id,
+                Title = challenge.Title,
+                Category = challenge.Category,
+                Type = challenge.Type,
+                Score = 0,
+                SolvedCount = 0,
+                DeadlineUtc = challenge.DeadlineUtc,
+                DisableBloodBonus = true
+            });
+        }
+
+        if (koHInfos.Count > 0)
+        {
+            var merged = challenges.ToDictionary(kv => kv.Key,
+                kv => (IEnumerable<ChallengeInfo>)kv.Value.ToList());
+
+            foreach (var info in koHInfos)
+            {
+                if (merged.TryGetValue(info.Category, out var list))
+                    ((List<ChallengeInfo>)list).Add(info);
+                else
+                    merged[info.Category] = new List<ChallengeInfo> { info };
+            }
+
+            challenges = merged;
+        }
+
         var boardItem = scoreboard.Items.TryGetValue(context.Participation!.TeamId, out var item)
             ? item
             : new()
@@ -788,7 +871,7 @@ public class GameController(
             ScoreboardItem = boardItem,
             TeamToken = context.Participation!.Token,
             Challenges = challenges,
-            ChallengeCount = challenges.Count,
+            ChallengeCount = challenges.Sum(kv => kv.Value.Count()),
             WriteupRequired = context.Game!.WriteupRequired,
             WriteupDeadline = context.Game!.WriteupDeadline
         });
@@ -853,7 +936,9 @@ public class GameController(
         try
         {
             var scoreboard = await gameRepository.GetScoreboardWithMembers(game, token);
-            var stream = excelHelper.GetScoreboardExcel(scoreboard);
+            var koH = await kohScoreboardService.GetScoreboardAsync(game, token);
+            var total = await kohScoreboardService.GetTotalScoreboardAsync(game, token);
+            var stream = excelHelper.GetGameBoardsExcel(scoreboard, koH, total);
             stream.Seek(0, SeekOrigin.Begin);
 
             return File(stream,
@@ -943,6 +1028,20 @@ public class GameController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Challenge_NotFound)],
                 StatusCodes.Status404NotFound));
 
+        // KoH challenges never use per-team instances; a GameInstance may still exist
+        // because the challenge was enabled for existing participants, so check KoH first.
+        var koHChallenge = await challengeRepository.GetChallenge(id, challengeId, token);
+        if (koHChallenge is { Type: ChallengeType.KingOfTheHill })
+        {
+            var koH = await kohScoreboardService.GetChallengeAsync(context.Game!, challengeId,
+                context.Participation!, token);
+            if (koH is null)
+                return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_ChallengeNotFound)],
+                    StatusCodes.Status404NotFound));
+
+            return Ok(ChallengeDetailModel.FromKoH(koHChallenge, koH));
+        }
+
         var instance = await gameInstanceRepository.GetInstance(context.Participation!, challengeId, token);
 
         if (instance is null)
@@ -1001,7 +1100,7 @@ public class GameController(
             var instance =
                 await gameInstanceRepository.GetInstanceForSubmission(context.Participation!, challengeId, token);
 
-            if (instance is null)
+            if (instance is null || instance.Challenge.Type.IsKingOfTheHill())
                 return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_ChallengeNotFound)],
                     StatusCodes.Status404NotFound));
 
@@ -1234,7 +1333,7 @@ public class GameController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Challenge_NotFound)],
                 StatusCodes.Status404NotFound));
 
-        if (!instance.Challenge.Type.IsContainer())
+        if (!instance.Challenge.Type.HasTeamContainer())
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
@@ -1296,7 +1395,7 @@ public class GameController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Challenge_NotFound)],
                 StatusCodes.Status404NotFound));
 
-        if (!instance.Challenge.Type.IsContainer())
+        if (!instance.Challenge.Type.HasTeamContainer())
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
@@ -1347,7 +1446,7 @@ public class GameController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Challenge_NotFound)],
                 StatusCodes.Status404NotFound));
 
-        if (!instance.Challenge.Type.IsContainer())
+        if (!instance.Challenge.Type.HasTeamContainer())
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
@@ -1419,6 +1518,20 @@ public class GameController(
                 BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_Ended)], ErrorCodes.GameEnded)));
 
         return res;
+    }
+
+    private async Task<(Game? Game, IActionResult? Result)> GetStartedKoHGame(int id, CancellationToken token)
+    {
+        var game = await gameRepository.GetGameById(id, token);
+
+        if (game is null || !await challengeRepository.HasKoHChallenges(id, token))
+            return (null, NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
+                StatusCodes.Status404NotFound)));
+
+        if (DateTimeOffset.UtcNow < game.StartTimeUtc)
+            return (null, BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_NotStarted)])));
+
+        return (game, null);
     }
 
     private static string GameETag(int gameId, DateTimeOffset lastModified) =>

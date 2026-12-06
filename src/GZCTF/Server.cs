@@ -1,4 +1,5 @@
 using System.Globalization;
+using GZCTF.Models.Request.Game;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Serilog;
@@ -85,6 +86,14 @@ public class Server
 
         var error = context.ModelState.Values.Where(v => v.Errors.Count > 0)
             .Select(v => v.Errors.FirstOrDefault()?.ErrorMessage).FirstOrDefault();
+
+        if (context.HttpContext.Request.Path.StartsWithSegments("/api/koh"))
+            return new JsonResult(new RequestResponse<KoHGameError>(
+                error is [_, ..] ? error : localizer[nameof(Resources.Program.KoHGame_InvalidReport)],
+                new("invalid_report"), StatusCodes.Status400BadRequest))
+            {
+                StatusCode = StatusCodes.Status400BadRequest
+            };
 
         return RequestResponse.Result(error is [_, ..]
             ? error

@@ -53,6 +53,32 @@ public class ExcelHelper(IStringLocalizer<Program> localizer)
         return stream;
     }
 
+    public MemoryStream GetGameBoardsExcel(ScoreboardModel jeopardy, KoHScoreboardModel koH,
+        TotalScoreboardModel total)
+    {
+        if (jeopardy.Items.Values.FirstOrDefault()?.TeamInfo is null)
+            throw new ArgumentException(localizer[nameof(Resources.Program.Scoreboard_TeamNotLoaded)]);
+
+        var workbook = new XSSFWorkbook();
+        var headerStyle = GetHeaderStyle(workbook);
+
+        var boardSheet = workbook.CreateSheet(localizer[nameof(Resources.Program.Scoreboard_Title)]);
+        var challIds = WriteBoardHeader(boardSheet, headerStyle, jeopardy);
+        WriteBoardContent(boardSheet, jeopardy, challIds);
+
+        var kohSheet = workbook.CreateSheet(localizer[nameof(Resources.Program.Scoreboard_KoH)]);
+        WriteKoHHeader(kohSheet, headerStyle, koH);
+        WriteKoHContent(kohSheet, koH);
+
+        var totalSheet = workbook.CreateSheet(localizer[nameof(Resources.Program.Scoreboard_Total)]);
+        WriteTotalHeader(totalSheet, headerStyle);
+        WriteTotalContent(totalSheet, total);
+
+        var stream = new MemoryStream();
+        workbook.Write(stream, true);
+        return stream;
+    }
+
     public MemoryStream GetSubmissionExcel(IEnumerable<Submission> submissions)
     {
         var workbook = new XSSFWorkbook();
@@ -196,6 +222,109 @@ public class ExcelHelper(IStringLocalizer<Program> localizer)
                 var chall = item.SolvedChallenges.SingleOrDefault(c => c.Id == challId);
                 row.CreateCell(colIndex++).SetCellValue(chall?.Score ?? 0);
             }
+
+            rowIndex++;
+        }
+    }
+
+    private void WriteKoHHeader(ISheet sheet, ICellStyle style, KoHScoreboardModel board)
+    {
+        var row = sheet.CreateRow(0);
+        var colIndex = 0;
+
+        string[] headers =
+        [
+            localizer[nameof(Resources.Program.Header_Ranking)],
+            localizer[nameof(Resources.Program.Header_Team)],
+            localizer[nameof(Resources.Program.Scoreboard_BelongingDivision)],
+            localizer[nameof(Resources.Program.Header_TotalScore)],
+            localizer[nameof(Resources.Program.Header_LastUnitDelta)]
+        ];
+
+        foreach (var header in headers)
+        {
+            var cell = row.CreateCell(colIndex++);
+            cell.SetCellValue(header);
+            cell.CellStyle = style;
+        }
+
+        foreach (var challenge in board.Challenges)
+        {
+            var cell = row.CreateCell(colIndex++);
+            cell.SetCellValue(challenge.Title);
+            cell.CellStyle = style;
+        }
+    }
+
+    private static void WriteKoHContent(ISheet sheet, KoHScoreboardModel board)
+    {
+        var divisionNames = board.Divisions.ToDictionary(d => d.Id, d => d.Name);
+        var rowIndex = 1;
+
+        foreach (var team in board.Teams)
+        {
+            var colIndex = 0;
+            var row = sheet.CreateRow(rowIndex);
+
+            row.CreateCell(colIndex++).SetCellValue(team.Rank);
+            row.CreateCell(colIndex++).SetCellValue(team.TeamName);
+            row.CreateCell(colIndex++).SetCellValue(team.DivisionId is int divisionId
+                ? divisionNames.GetValueOrDefault(divisionId, team.Division ?? Empty)
+                : Empty);
+            row.CreateCell(colIndex++).SetCellValue((double)team.Total);
+            row.CreateCell(colIndex++).SetCellValue((double)team.LastUnitDelta);
+
+            foreach (var challenge in board.Challenges)
+            {
+                var cell = team.Challenges.FirstOrDefault(c => c.ChallengeId == challenge.ChallengeId);
+                row.CreateCell(colIndex++).SetCellValue((double)(cell?.Points ?? 0m));
+            }
+
+            rowIndex++;
+        }
+    }
+
+    private void WriteTotalHeader(ISheet sheet, ICellStyle style)
+    {
+        var row = sheet.CreateRow(0);
+        var colIndex = 0;
+
+        string[] headers =
+        [
+            localizer[nameof(Resources.Program.Header_Ranking)],
+            localizer[nameof(Resources.Program.Header_Team)],
+            localizer[nameof(Resources.Program.Scoreboard_BelongingDivision)],
+            localizer[nameof(Resources.Program.Header_JeopardyScore)],
+            localizer[nameof(Resources.Program.Header_KoHScore)],
+            localizer[nameof(Resources.Program.Header_TotalScore)]
+        ];
+
+        foreach (var header in headers)
+        {
+            var cell = row.CreateCell(colIndex++);
+            cell.SetCellValue(header);
+            cell.CellStyle = style;
+        }
+    }
+
+    private static void WriteTotalContent(ISheet sheet, TotalScoreboardModel board)
+    {
+        var divisionNames = board.Divisions.ToDictionary(d => d.Id, d => d.Name);
+        var rowIndex = 1;
+
+        foreach (var team in board.Teams)
+        {
+            var colIndex = 0;
+            var row = sheet.CreateRow(rowIndex);
+
+            row.CreateCell(colIndex++).SetCellValue(team.Rank);
+            row.CreateCell(colIndex++).SetCellValue(team.TeamName);
+            row.CreateCell(colIndex++).SetCellValue(team.DivisionId is int divisionId
+                ? divisionNames.GetValueOrDefault(divisionId, team.Division ?? Empty)
+                : Empty);
+            row.CreateCell(colIndex++).SetCellValue(team.JeopardyScore);
+            row.CreateCell(colIndex++).SetCellValue((double)team.KoHScore);
+            row.CreateCell(colIndex).SetCellValue((double)team.Total);
 
             rowIndex++;
         }

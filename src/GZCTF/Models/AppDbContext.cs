@@ -41,6 +41,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ExerciseDependency> ExerciseDependencies { get; set; } = null!;
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
     public DbSet<ApiToken> ApiTokens { get; set; } = null!;
+    public DbSet<KoHGameState> KoHGameStates { get; set; } = null!;
+    public DbSet<KoHUnit> KoHUnits { get; set; } = null!;
+    public DbSet<KoHReport> KoHReports { get; set; } = null!;
+    public DbSet<KoHTestSession> KoHTestSessions { get; set; } = null!;
+    public DbSet<KoHTestTeam> KoHTestTeams { get; set; } = null!;
 
     private static ValueConverter<T?, string> GetJsonConverter<T>() where T : class, new() =>
         new(
@@ -458,6 +463,72 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(e => e.Status)
                 .HasConversion<string>()
                 .HasMaxLength(Limits.MaxLogStatusLength);
+        });
+
+        builder.Entity<KoHGameState>(entity =>
+        {
+            entity.Property(e => e.ResultType).HasConversion<byte>();
+            entity.Property(e => e.Settlement).HasConversion<byte>();
+            entity.Property(e => e.HighPoints).HasPrecision(18, 4);
+            entity.Property(e => e.LowPoints).HasPrecision(18, 4);
+            entity.Property(e => e.Decay).HasPrecision(18, 4);
+
+            entity.HasOne(e => e.Challenge)
+                .WithOne(e => e.KoHState)
+                .HasForeignKey<KoHGameState>(e => e.ChallengeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Container)
+                .WithMany()
+                .HasForeignKey(e => e.ContainerId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<KoHUnit>(entity =>
+        {
+            entity.HasOne(e => e.Challenge)
+                .WithMany()
+                .HasForeignKey(e => e.ChallengeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(e => e.Reports)
+                .WithOne(e => e.Unit)
+                .HasForeignKey(e => e.UnitId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<KoHReport>(entity =>
+        {
+            entity.Property(e => e.ResultType).HasConversion<byte>();
+            entity.Property(e => e.Settlement).HasConversion<byte>();
+
+            // Challenge deletion cascades through KoHUnit; keep this FK non-cascading
+            // to avoid duplicate delete paths.
+            entity.HasOne(e => e.Challenge)
+                .WithMany()
+                .HasForeignKey(e => e.ChallengeId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<KoHTestSession>(entity =>
+        {
+            entity.Property(e => e.ResultType).HasConversion<byte>();
+            entity.Property(e => e.Settlement).HasConversion<byte>();
+
+            entity.HasOne(e => e.Challenge)
+                .WithMany()
+                .HasForeignKey(e => e.ChallengeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Container)
+                .WithMany()
+                .HasForeignKey(e => e.ContainerId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasMany(e => e.Teams)
+                .WithOne(e => e.Session)
+                .HasForeignKey(e => e.SessionId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

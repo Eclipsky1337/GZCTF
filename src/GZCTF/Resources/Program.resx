@@ -1133,4 +1133,52 @@
   <data name="Model_PasskeyNameTooLong" xml:space="preserve">
     <value>Passkey name cannot exceed {1} characters</value>
   </data>
+  <data name="KoHGame_InvalidReporterToken" xml:space="preserve">
+    <value>Invalid KoH reporter token</value>
+  </data>
+  <data name="KoHGame_TeamNotEligible" xml:space="preserve">
+    <value>The team is not eligible for this challenge</value>
+  </data>
+  <data name="KoHGame_OutsideScoringWindow" xml:space="preserve">
+    <value>Reports are outside the scoring window</value>
+  </data>
+  <data name="KoHGame_RevisionConflict" xml:space="preserve">
+    <value>The revision conflicts with an accepted report</value>
+  </data>
+  <data name="KoHGame_StaleRevision" xml:space="preserve">
+    <value>The revision is stale</value>
+  </data>
+  <data name="KoHGame_InvalidReport" xml:space="preserve">
+    <value>The KoH report is invalid</value>
+  </data>
+  <data name="KoHGame_InvalidConfiguration" xml:space="preserve">
+    <value>The KoH scoring configuration is invalid</value>
+  </data>
+  <data name="KoHGame_ConfigurationLocked" xml:space="preserve">
+    <value>Result type and settlement cannot be changed after the first live report</value>
+  </data>
+  <data name="KoHGame_ResetRequiresStopped" xml:space="preserve">
+    <value>Disable the challenge or end the game before resetting its KoH data</value>
+  </data>
+  <data name="KoHGame_CleanupRequiresEnded" xml:space="preserve">
+    <value>KoH resources can only be cleaned up after the game has ended</value>
+  </data>
+  <data name="KoHGame_ReopenRequiresReset" xml:space="preserve">
+    <value>KoH resources of this game were cleaned up; reset the affected challenges before reopening the game</value>
+  </data>
+  <data name="Scoreboard_KoH" xml:space="preserve">
+    <value>King of the Hill</value>
+  </data>
+  <data name="Scoreboard_Total" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="Header_LastUnitDelta" xml:space="preserve">
+    <value>Last Unit Delta</value>
+  </data>
+  <data name="Header_JeopardyScore" xml:space="preserve">
+    <value>Jeopardy Score</value>
+  </data>
+  <data name="Header_KoHScore" xml:space="preserve">
+    <value>KoH Score</value>
+  </data>
 </root>

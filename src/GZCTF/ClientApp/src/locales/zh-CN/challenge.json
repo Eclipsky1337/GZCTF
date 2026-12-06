@@ -93,7 +93,8 @@
       },
       "test": {
         "no_container": "测试容器未开启"
-      }
+      },
+      "koh_not_running": "游戏容器未运行"
     },
     "solved": "<1>{{solved}}</1> 次解出",
     "wrong_flag_hints": [
@@ -189,6 +190,10 @@
     "static_container": {
       "desrc": "共用容器，任意 flag 均可提交",
       "label": "静态容器"
+    },
+    "king_of_the_hill": {
+      "label": "King of the Hill",
+      "desrc": "每道题一个共享游戏后端容器，由后端上报结果"
     }
   }
 }

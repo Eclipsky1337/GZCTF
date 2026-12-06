@@ -101,4 +101,29 @@ public static class Limits
     /// 分组名称最大长度
     /// </summary>
     public const int MaxDivisionNameLength = 31;
+
+    /// <summary>
+    /// KoH roundId 最大长度
+    /// </summary>
+    public const int MaxKoHRoundIdLength = 64;
+
+    /// <summary>
+    /// 一个 KoH 结算单元最多包含的结果数
+    /// </summary>
+    public const int MaxKoHReportResults = 1024;
+
+    /// <summary>
+    /// KoH 队伍 token 最大长度
+    /// </summary>
+    public const int MaxKoHTeamTokenLength = 128;
+
+    /// <summary>
+    /// KoH verify-team 请求体最大字节数
+    /// </summary>
+    public const int MaxKoHTeamVerifyBodyBytes = 4 * 1024;
+
+    /// <summary>
+    /// KoH results 请求体最大字节数
+    /// </summary>
+    public const int MaxKoHReportBodyBytes = 1024 * 1024;
 }

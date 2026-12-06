@@ -6,6 +6,7 @@
 using System.Net;
 using GZCTF.Models.Internal;
 using GZCTF.Services.Container.Provider;
+using GZCTF.Services.KoH;
 using k8s;
 using k8s.Autorest;
 using k8s.Models;
@@ -48,7 +49,9 @@ public class KubernetesManager : IContainerManager
 
         var chalImage = imageName.ToValidRFC1123String("chal");
 
-        var name = $"{chalImage}-{Guid.NewGuid().ToString("N")[..16]}";
+        var name = string.IsNullOrWhiteSpace(config.Name)
+            ? $"{chalImage}-{Guid.NewGuid().ToString("N")[..16]}"
+            : config.Name;
 
         // GZCTF_FLAG is Per-team dynamic flag issued & audited by the platform.
         //
@@ -85,10 +88,22 @@ public class KubernetesManager : IContainerManager
                     authSecretName is null
                         ? Array.Empty<V1LocalObjectReference>()
                         : new List<V1LocalObjectReference> { new() { Name = authSecretName } },
-                DnsPolicy = "None",
-                DnsConfig = new() { Nameservers = options.Dns ?? ["223.5.5.5", "114.114.114.114"] },
+                DnsPolicy = config.UseClusterFirstDns ? "ClusterFirst" : "None",
+                DnsConfig = config.UseClusterFirstDns
+                    ? null
+                    : new() { Nameservers = options.Dns ?? ["223.5.5.5", "114.114.114.114"] },
                 EnableServiceLinks = false,
                 NodeName = string.IsNullOrWhiteSpace(options.NodeName) ? null : options.NodeName,
+                Volumes = config.PersistentVolume is null
+                    ? null
+                    :
+                    [
+                        new V1Volume
+                        {
+                            Name = "persistent-data",
+                            PersistentVolumeClaim = new() { ClaimName = config.PersistentVolume.Name }
+                        }
+                    ],
                 Containers =
                 [
                     new V1Container
@@ -97,6 +112,16 @@ public class KubernetesManager : IContainerManager
                         Image = config.Image,
                         ImagePullPolicy = "Always",
                         Env = envs,
+                        VolumeMounts = config.PersistentVolume is null
+                            ? null
+                            :
+                            [
+                                new V1VolumeMount
+                                {
+                                    Name = "persistent-data",
+                                    MountPath = config.PersistentVolume.MountPath
+                                }
+                            ],
                         Ports = [new V1ContainerPort { ContainerPort = config.ExposedPort }],
                         Resources = new V1ResourceRequirements
                         {
@@ -117,6 +142,9 @@ public class KubernetesManager : IContainerManager
                 AutomountServiceAccountToken = false
             }
         };
+
+        if (config.Role is not null)
+            pod.Metadata.Labels[KoHRunnerConstants.RoleLabel] = config.Role;
 
         try
         {
@@ -263,6 +291,19 @@ public class KubernetesManager : IContainerManager
 
         if (!string.IsNullOrWhiteSpace(config.Flag))
             envs.Add(new V1EnvVar { Name = "GZCTF_FLAG", Value = config.Flag });
+
+        foreach (var (name, value) in config.EnvironmentVariables)
+            envs.Add(new() { Name = name, Value = value });
+
+        foreach (var secret in config.SecretEnvironmentVariables)
+            envs.Add(new()
+            {
+                Name = secret.Name,
+                ValueFrom = new()
+                {
+                    SecretKeyRef = new() { Name = secret.SecretName, Key = secret.SecretKey }
+                }
+            });
 
         return envs;
     }

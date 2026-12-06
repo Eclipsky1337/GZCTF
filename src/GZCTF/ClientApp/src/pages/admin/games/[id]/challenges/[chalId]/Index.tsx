@@ -28,6 +28,8 @@ import { InstanceEntry } from '@Components/InstanceEntry'
 import { ChallengePreviewModal } from '@Components/admin/ChallengePreviewModal'
 import { SwitchLabel } from '@Components/admin/SwitchLabel'
 import { WithChallengeEdit } from '@Components/admin/WithChallengeEdit'
+import { KoHTestSessionPanel } from '@Components/admin/KoHTestSessionPanel'
+import { KoHRankCurve } from '@Components/charts/KoHRankCurve'
 import { ScoreFunc } from '@Components/charts/ScoreFunc'
 import { getInputNumber, NetworkModeItem, NetworkModeList, showErrorMsg, useNetworkModeMap } from '@Utils/Shared'
 import {
@@ -40,8 +42,36 @@ import {
 import { useEditChallenge, useEditChallenges } from '@Hooks/useEdit'
 import { useGame } from '@Hooks/useGame'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
-import api, { ChallengeCategory, ChallengeType, ChallengeUpdateModel, NetworkMode } from '@Api'
+import api, {
+  ChallengeCategory,
+  ChallengeEditDetailModel,
+  ChallengeType,
+  ChallengeUpdateModel,
+  NetworkMode,
+} from '@Api'
+import { KoHResultType, KoHSettlement } from '@ApiKoH'
 import misc from '@Styles/Misc.module.css'
+
+type KoHFormFields = {
+  koHResultType?: KoHResultType
+  koHSettlement?: KoHSettlement
+  koHHighPoints?: number
+  koHLowPoints?: number
+  koHDecay?: number
+  koHRankLimit?: number | null
+}
+
+type ChallengeEditWithKoH = ChallengeEditDetailModel & KoHFormFields
+type ChallengeUpdateWithKoH = ChallengeUpdateModel & KoHFormFields
+
+const koHDefaults = (challenge?: ChallengeEditWithKoH): KoHFormFields => ({
+  koHResultType: challenge?.koHResultType ?? KoHResultType.Rank,
+  koHSettlement: challenge?.koHSettlement ?? KoHSettlement.RoundSum,
+  koHHighPoints: challenge?.koHHighPoints ?? 100,
+  koHLowPoints: challenge?.koHLowPoints ?? 0,
+  koHDecay: challenge?.koHDecay ?? 0.8,
+  koHRankLimit: challenge?.koHRankLimit ?? null,
+})
 
 const GameChallengeEdit: FC = () => {
   const navigate = useNavigate()
@@ -49,10 +79,14 @@ const GameChallengeEdit: FC = () => {
   const [numId, numCId] = [parseInt(id ?? '-1'), parseInt(chalId ?? '-1')]
 
   const { game } = useGame(numId)
-  const { challenge, mutate } = useEditChallenge(numId, numCId)
+  const { challenge: challengeSource, mutate } = useEditChallenge(numId, numCId)
+  const challenge = challengeSource as ChallengeEditWithKoH | undefined
   const { challenges, mutate: mutateChals } = useEditChallenges(numId)
 
-  const [challengeInfo, setChallengeInfo] = useState<ChallengeUpdateModel>({ ...challenge })
+  const [challengeInfo, setChallengeInfo] = useState<ChallengeUpdateWithKoH>({
+    ...challenge,
+    ...koHDefaults(challenge),
+  })
   const [deadline, setDeadline] = useState<dayjs.Dayjs | null>(
     challenge?.deadlineUtc ? dayjs(challenge?.deadlineUtc) : null
   )
@@ -72,10 +106,11 @@ const GameChallengeEdit: FC = () => {
   const networkModeLabelMap = useNetworkModeMap()
 
   const { t } = useTranslation()
+  const isKoH = type === ChallengeType.KingOfTheHill
 
   useSyncOnChange([challenge], () => {
     if (challenge) {
-      setChallengeInfo({ ...challenge })
+      setChallengeInfo({ ...challenge, ...koHDefaults(challenge) })
       setCategory(challenge.category)
       setType(challenge.type)
       setMinRate((challenge?.minScoreRate ?? 0.25) * 100)
@@ -85,13 +120,23 @@ const GameChallengeEdit: FC = () => {
     }
   })
 
-  const onUpdate = async (challenge: ChallengeUpdateModel, noFeedback?: boolean) => {
+  const onUpdate = async (challenge: ChallengeUpdateWithKoH, noFeedback?: boolean) => {
     if (!challenge) return
     setDisabled(true)
 
     try {
+      const {
+        koHResultType: _koHResultType,
+        koHSettlement: _koHSettlement,
+        koHHighPoints: _koHHighPoints,
+        koHLowPoints: _koHLowPoints,
+        koHDecay: _koHDecay,
+        koHRankLimit: _koHRankLimit,
+        ...base
+      } = challenge
+
       const res = await api.edit.editUpdateGameChallenge(numId, numCId, {
-        ...challenge,
+        ...(type === ChallengeType.KingOfTheHill ? challenge : base),
         deadlineUtc: deadline ? deadline.valueOf() : 0,
         isEnabled: undefined,
       })
@@ -384,76 +429,179 @@ const GameChallengeEdit: FC = () => {
             </Stack>
           </Grid.Col>
           <Grid.Col span={1}>
-            <Stack h="100%">
-              <Group wrap="nowrap">
-                <NumberInput
-                  label={t('admin.content.games.challenges.score')}
-                  min={0}
-                  required
+            {isKoH ? (
+              <Stack gap="xs">
+                <Group grow>
+                  <Select
+                    label={t('admin.content.games.koh.result_type')}
+                    value={challengeInfo.koHResultType ?? KoHResultType.Rank}
+                    disabled={disabled}
+                    data={[
+                      { value: KoHResultType.Rank, label: 'Rank' },
+                      { value: KoHResultType.Score, label: 'Score' },
+                    ]}
+                    onChange={(value) =>
+                      value &&
+                      setChallengeInfo({ ...challengeInfo, koHResultType: value as KoHResultType })
+                    }
+                  />
+                  <Select
+                    label={t('admin.content.games.koh.settlement')}
+                    value={challengeInfo.koHSettlement ?? KoHSettlement.RoundSum}
+                    disabled={disabled}
+                    data={[
+                      { value: KoHSettlement.Snapshot, label: 'Snapshot' },
+                      { value: KoHSettlement.RoundSum, label: 'RoundSum' },
+                    ]}
+                    onChange={(value) =>
+                      value &&
+                      setChallengeInfo({ ...challengeInfo, koHSettlement: value as KoHSettlement })
+                    }
+                  />
+                </Group>
+                <Group grow>
+                  <NumberInput
+                    label={t('admin.content.games.koh.high_points')}
+                    min={0}
+                    decimalScale={4}
+                    disabled={disabled}
+                    value={challengeInfo.koHHighPoints ?? 100}
+                    onChange={(value) => {
+                      const number = getInputNumber(value, true)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, koHHighPoints: number })
+                    }}
+                  />
+                  <NumberInput
+                    label={t('admin.content.games.koh.low_points')}
+                    min={0}
+                    decimalScale={4}
+                    disabled={disabled}
+                    value={challengeInfo.koHLowPoints ?? 0}
+                    onChange={(value) => {
+                      const number = getInputNumber(value, true)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, koHLowPoints: number })
+                    }}
+                  />
+                </Group>
+                <Group grow>
+                  <NumberInput
+                    label={t('admin.content.games.koh.decay')}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    decimalScale={4}
+                    disabled={disabled}
+                    value={challengeInfo.koHDecay ?? 0.8}
+                    onChange={(value) => {
+                      const number = getInputNumber(value, true)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, koHDecay: number })
+                    }}
+                  />
+                  <NumberInput
+                    label={t('admin.content.games.koh.rank_limit')}
+                    min={0}
+                    disabled={disabled}
+                    value={challengeInfo.koHRankLimit ?? 0}
+                    onChange={(value) => {
+                      const number = getInputNumber(value)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, koHRankLimit: number })
+                    }}
+                  />
+                </Group>
+              </Stack>
+            ) : (
+              <Stack h="100%">
+                <Group wrap="nowrap">
+                  <NumberInput
+                    label={t('admin.content.games.challenges.score')}
+                    min={0}
+                    required
+                    disabled={disabled}
+                    stepHoldDelay={500}
+                    stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
+                    value={challengeInfo?.originalScore ?? 500}
+                    onChange={(e) => {
+                      const number = getInputNumber(e)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, originalScore: number })
+                    }}
+                  />
+                  <NumberInput
+                    label={t('admin.content.games.challenges.difficulty')}
+                    decimalScale={2}
+                    fixedDecimalScale
+                    step={0.2}
+                    min={0.1}
+                    required
+                    disabled={disabled}
+                    value={challengeInfo?.difficulty ?? 100}
+                    stepHoldDelay={500}
+                    stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
+                    onChange={(e) => {
+                      const number = getInputNumber(e, true)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, difficulty: number })
+                    }}
+                  />
+                </Group>
+                <Input.Wrapper label={t('admin.content.games.challenges.min_score_radio.label')} h="3.8rem" required>
+                  <Slider
+                    label={(value) =>
+                      t('admin.content.games.challenges.min_score_radio.description', {
+                        min_score: ((value / 100) * (challengeInfo?.originalScore ?? 500)).toFixed(0),
+                      })
+                    }
+                    disabled={disabled}
+                    value={minRate}
+                    marks={[
+                      { value: 20, label: '20%' },
+                      { value: 50, label: '50%' },
+                      { value: 80, label: '80%' },
+                    ]}
+                    onChange={setMinRate}
+                    classNames={{ label: misc.challEditLabel }}
+                  />
+                </Input.Wrapper>
+                <Switch
                   disabled={disabled}
-                  stepHoldDelay={500}
-                  stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
-                  value={challengeInfo?.originalScore ?? 500}
-                  onChange={(e) => {
-                    const number = getInputNumber(e)
-                    if (isNaN(number)) return
-                    setChallengeInfo({ ...challengeInfo, originalScore: number })
-                  }}
+                  checked={!challengeInfo?.disableBloodBonus}
+                  label={SwitchLabel(
+                    t('admin.content.games.challenges.blood_bonus.label'),
+                    t('admin.content.games.challenges.blood_bonus.description')
+                  )}
+                  onChange={(e) => setChallengeInfo({ ...challengeInfo, disableBloodBonus: !e.target.checked })}
                 />
-                <NumberInput
-                  label={t('admin.content.games.challenges.difficulty')}
-                  decimalScale={2}
-                  fixedDecimalScale
-                  step={0.2}
-                  min={0.1}
-                  required
-                  disabled={disabled}
-                  value={challengeInfo?.difficulty ?? 100}
-                  stepHoldDelay={500}
-                  stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
-                  onChange={(e) => {
-                    const number = getInputNumber(e, true)
-                    if (isNaN(number)) return
-                    setChallengeInfo({ ...challengeInfo, difficulty: number })
-                  }}
-                />
-              </Group>
-              <Input.Wrapper label={t('admin.content.games.challenges.min_score_radio.label')} h="3.8rem" required>
-                <Slider
-                  label={(value) =>
-                    t('admin.content.games.challenges.min_score_radio.description', {
-                      min_score: ((value / 100) * (challengeInfo?.originalScore ?? 500)).toFixed(0),
-                    })
-                  }
-                  disabled={disabled}
-                  value={minRate}
-                  marks={[
-                    { value: 20, label: '20%' },
-                    { value: 50, label: '50%' },
-                    { value: 80, label: '80%' },
-                  ]}
-                  onChange={setMinRate}
-                  classNames={{ label: misc.challEditLabel }}
-                />
-              </Input.Wrapper>
-              <Switch
-                disabled={disabled}
-                checked={!challengeInfo?.disableBloodBonus}
-                label={SwitchLabel(
-                  t('admin.content.games.challenges.blood_bonus.label'),
-                  t('admin.content.games.challenges.blood_bonus.description')
-                )}
-                onChange={(e) => setChallengeInfo({ ...challengeInfo, disableBloodBonus: !e.target.checked })}
-              />
-            </Stack>
+              </Stack>
+            )}
           </Grid.Col>
           <Grid.Col span={1}>
-            <ScoreFunc
-              currentAcceptCount={currentAcceptCount}
-              originalScore={challengeInfo.originalScore ?? 500}
-              minScoreRate={minRate / 100}
-              difficulty={challengeInfo.difficulty ?? 30}
-            />
+            {isKoH ? (
+              <Stack h="100%">
+                {challengeInfo.koHResultType === KoHResultType.Rank ? (
+                  <KoHRankCurve
+                    highPoints={challengeInfo.koHHighPoints ?? 100}
+                    lowPoints={challengeInfo.koHLowPoints ?? 0}
+                    decay={challengeInfo.koHDecay ?? 0.8}
+                    rankLimit={challengeInfo.koHRankLimit}
+                  />
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {t('admin.content.games.koh.score_curve_rank_only')}
+                  </Text>
+                )}
+              </Stack>
+            ) : (
+              <ScoreFunc
+                currentAcceptCount={currentAcceptCount}
+                originalScore={challengeInfo.originalScore ?? 500}
+                minScoreRate={minRate / 100}
+                difficulty={challengeInfo.difficulty ?? 30}
+              />
+            )}
           </Grid.Col>
         </Grid>
         {type === ChallengeType.DynamicAttachment && (
@@ -465,7 +613,9 @@ const GameChallengeEdit: FC = () => {
             onChange={(e) => setChallengeInfo({ ...challengeInfo, fileName: e.target.value })}
           />
         )}
-        {(type === ChallengeType.StaticContainer || type === ChallengeType.DynamicContainer) && (
+        {(type === ChallengeType.StaticContainer ||
+          type === ChallengeType.DynamicContainer ||
+          type === ChallengeType.KingOfTheHill) && (
           <Grid columns={12}>
             <Grid.Col span={8}>
               <Group justify="space-between" align="flex-end">
@@ -493,29 +643,33 @@ const GameChallengeEdit: FC = () => {
                     setChallengeInfo({ ...challengeInfo, exposePort: number })
                   }}
                 />
-                <Button
-                  miw="8rem"
-                  color={challenge?.testContainer ? 'orange' : 'green'}
-                  disabled={disabled}
-                  onClick={onToggleTestContainer}
-                >
-                  {challenge?.testContainer
-                    ? t('admin.button.challenges.test_container.destroy')
-                    : t('admin.button.challenges.test_container.create')}
-                </Button>
+                {type !== ChallengeType.KingOfTheHill && (
+                  <Button
+                    miw="8rem"
+                    color={challenge?.testContainer ? 'orange' : 'green'}
+                    disabled={disabled}
+                    onClick={onToggleTestContainer}
+                  >
+                    {challenge?.testContainer
+                      ? t('admin.button.challenges.test_container.destroy')
+                      : t('admin.button.challenges.test_container.create')}
+                  </Button>
+                )}
               </Group>
             </Grid.Col>
-            <Grid.Col span={4}>
-              <InstanceEntry
-                test
-                label={`${challenge?.title} @ ${game?.title} (test)`}
-                disabled={disabled}
-                context={{
-                  closeTime: challenge?.testContainer?.expectStopAt,
-                  instanceEntry: challenge?.testContainer?.entry,
-                }}
-              />
-            </Grid.Col>
+            {type !== ChallengeType.KingOfTheHill && (
+              <Grid.Col span={4}>
+                <InstanceEntry
+                  test
+                  label={`${challenge?.title} @ ${game?.title} (test)`}
+                  disabled={disabled}
+                  context={{
+                    closeTime: challenge?.testContainer?.expectStopAt,
+                    instanceEntry: challenge?.testContainer?.entry,
+                  }}
+                />
+              </Grid.Col>
+            )}
             <Grid.Col span={2}>
               <Select
                 required
@@ -588,18 +742,29 @@ const GameChallengeEdit: FC = () => {
                 }}
               />
             </Grid.Col>
-            <Grid.Col span={4} display="flex" className={misc.alignCenter}>
-              <Switch
-                disabled={disabled}
-                checked={challengeInfo.enableTrafficCapture ?? false}
-                label={SwitchLabel(
-                  t('admin.content.games.challenges.traffic_capture.label'),
-                  t('admin.content.games.challenges.traffic_capture.description')
-                )}
-                onChange={(e) => setChallengeInfo({ ...challengeInfo, enableTrafficCapture: e.target.checked })}
-              />
-            </Grid.Col>
+            {!isKoH && (
+              <Grid.Col span={4} display="flex" className={misc.alignCenter}>
+                <Switch
+                  disabled={disabled}
+                  checked={challengeInfo.enableTrafficCapture ?? false}
+                  label={SwitchLabel(
+                    t('admin.content.games.challenges.traffic_capture.label'),
+                    t('admin.content.games.challenges.traffic_capture.description')
+                  )}
+                  onChange={(e) => setChallengeInfo({ ...challengeInfo, enableTrafficCapture: e.target.checked })}
+                />
+              </Grid.Col>
+            )}
           </Grid>
+        )}
+        {isKoH && challenge && (
+          <KoHTestSessionPanel
+            gameId={numId}
+            challengeId={numCId}
+            gameTitle={game?.title}
+            challengeTitle={challenge.title}
+            disabled={disabled}
+          />
         )}
       </Stack>
       <ChallengePreviewModal

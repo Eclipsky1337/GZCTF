@@ -18,7 +18,7 @@ namespace GZCTF.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -729,6 +729,277 @@ namespace GZCTF.Migrations
                     b.HasIndex("GameId");
 
                     b.ToTable("GameNotices");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHGameState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChallengeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ConfigVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ContainerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Decay")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("HighPoints")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("LowPoints")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("ProtectedReporterToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("RankLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ReporterRevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReporterTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ReporterUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ResourcesCleanupAfter")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ResourcesDeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte>("ResultType")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte>("Settlement")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("SpecHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChallengeId")
+                        .IsUnique();
+
+                    b.HasIndex("ContainerId");
+
+                    b.HasIndex("ReporterTokenHash")
+                        .IsUnique();
+
+                    b.ToTable("KoHGameStates");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHReport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ChallengeId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsTest")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RawResultsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte>("ResultType")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("Settlement")
+                        .HasColumnType("smallint");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex("ChallengeId", "IsTest", "AcceptedAt");
+
+                    b.HasIndex("SessionId", "UnitId", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("KoHReports");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHTestSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChallengeId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ContainerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProtectedReporterToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReporterTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ResourcesDeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte>("ResultType")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte>("Settlement")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("SpecHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChallengeId");
+
+                    b.HasIndex("ContainerId");
+
+                    b.HasIndex("ReporterTokenHash")
+                        .IsUnique();
+
+                    b.ToTable("KoHTestSessions");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHTestTeam", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ProtectedToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SyntheticParticipationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TeamName")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId", "SyntheticParticipationId")
+                        .IsUnique();
+
+                    b.ToTable("KoHTestTeams");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHUnit", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ChallengeId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("FirstAcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsTest")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("LastAcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RoundId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChallengeId", "IsTest");
+
+                    b.HasIndex("SessionId", "RoundId")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("KoHUnits");
                 });
 
             modelBuilder.Entity("GZCTF.Models.Data.LocalFile", b =>
@@ -1587,6 +1858,83 @@ namespace GZCTF.Migrations
                     b.Navigation("Game");
                 });
 
+            modelBuilder.Entity("GZCTF.Models.Data.KoHGameState", b =>
+                {
+                    b.HasOne("GZCTF.Models.Data.GameChallenge", "Challenge")
+                        .WithOne("KoHState")
+                        .HasForeignKey("GZCTF.Models.Data.KoHGameState", "ChallengeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GZCTF.Models.Data.Container", "Container")
+                        .WithMany()
+                        .HasForeignKey("ContainerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Challenge");
+
+                    b.Navigation("Container");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHReport", b =>
+                {
+                    b.HasOne("GZCTF.Models.Data.GameChallenge", "Challenge")
+                        .WithMany()
+                        .HasForeignKey("ChallengeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("GZCTF.Models.Data.KoHUnit", "Unit")
+                        .WithMany("Reports")
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Challenge");
+
+                    b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHTestSession", b =>
+                {
+                    b.HasOne("GZCTF.Models.Data.GameChallenge", "Challenge")
+                        .WithMany()
+                        .HasForeignKey("ChallengeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GZCTF.Models.Data.Container", "Container")
+                        .WithMany()
+                        .HasForeignKey("ContainerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Challenge");
+
+                    b.Navigation("Container");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHTestTeam", b =>
+                {
+                    b.HasOne("GZCTF.Models.Data.KoHTestSession", "Session")
+                        .WithMany("Teams")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHUnit", b =>
+                {
+                    b.HasOne("GZCTF.Models.Data.GameChallenge", "Challenge")
+                        .WithMany()
+                        .HasForeignKey("ChallengeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Challenge");
+                });
+
             modelBuilder.Entity("GZCTF.Models.Data.Participation", b =>
                 {
                     b.HasOne("GZCTF.Models.Data.Division", "Division")
@@ -1876,7 +2224,19 @@ namespace GZCTF.Migrations
 
                     b.Navigation("Instances");
 
+                    b.Navigation("KoHState");
+
                     b.Navigation("Submissions");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHTestSession", b =>
+                {
+                    b.Navigation("Teams");
+                });
+
+            modelBuilder.Entity("GZCTF.Models.Data.KoHUnit", b =>
+                {
+                    b.Navigation("Reports");
                 });
 
             modelBuilder.Entity("GZCTF.Models.Data.Participation", b =>
