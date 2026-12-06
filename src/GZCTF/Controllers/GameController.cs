@@ -386,12 +386,17 @@ public class GameController(
     /// </summary>
     [HttpGet("{id:int}/KoH/Scoreboard")]
     [ProducesResponseType(typeof(KoHScoreboardModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> KoHScoreboard([FromRoute] int id, CancellationToken token)
     {
         var (game, result) = await GetStartedKoHGame(id, token);
-        return result ?? Ok(await kohScoreboardService.GetScoreboardAsync(game!, token));
+        if (result is not null)
+            return result;
+
+        var board = await kohScoreboardService.GetScoreboardAsync(game!, token);
+        return CacheKoHResult(board, "koh-scoreboard", id, board.UpdateTimeUtc, board.Version);
     }
 
     /// <summary>
@@ -399,12 +404,17 @@ public class GameController(
     /// </summary>
     [HttpGet("{id:int}/KoH/Timeline")]
     [ProducesResponseType(typeof(KoHTimelineModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> KoHTimeline([FromRoute] int id, CancellationToken token)
     {
         var (game, result) = await GetStartedKoHGame(id, token);
-        return result ?? Ok(await kohScoreboardService.GetTimelineAsync(game!, token));
+        if (result is not null)
+            return result;
+
+        var timeline = await kohScoreboardService.GetTimelineAsync(game!, token);
+        return CacheKoHResult(timeline, "koh-timeline", id, timeline.UpdateTimeUtc, timeline.Version);
     }
 
     /// <summary>
@@ -412,12 +422,17 @@ public class GameController(
     /// </summary>
     [HttpGet("{id:int}/Total/Scoreboard")]
     [ProducesResponseType(typeof(TotalScoreboardModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> TotalScoreboard([FromRoute] int id, CancellationToken token)
     {
         var (game, result) = await GetStartedKoHGame(id, token);
-        return result ?? Ok(await kohScoreboardService.GetTotalScoreboardAsync(game!, token));
+        if (result is not null)
+            return result;
+
+        var board = await kohScoreboardService.GetTotalScoreboardAsync(game!, token);
+        return CacheKoHResult(board, "koh-total", id, board.UpdateTimeUtc, board.Version);
     }
 
     /// <summary>
@@ -1536,6 +1551,19 @@ public class GameController(
 
     private static string GameETag(int gameId, DateTimeOffset lastModified) =>
         $"\"{gameId}-{lastModified.ToUnixTimeSeconds():X}\"";
+
+    /// <summary>
+    /// Returns 304 when the cached KoH response is still current. The ETag is a
+    /// content fingerprint so cache regeneration alone does not invalidate clients.
+    /// </summary>
+    private IActionResult CacheKoHResult<T>(T model, string scope, int gameId, DateTimeOffset lastModified,
+        string version)
+    {
+        var eTag = $"\"{scope}-{gameId}-{version}\"";
+        return ContextHelper.IsNotModified(Request, Response, eTag, lastModified)
+            ? StatusCode(StatusCodes.Status304NotModified)
+            : Ok(model);
+    }
 
     private static Dictionary<ChallengeCategory, IEnumerable<ChallengeInfo>> FilterChallengesByPermission(
         Dictionary<ChallengeCategory, IEnumerable<ChallengeInfo>> challenges,

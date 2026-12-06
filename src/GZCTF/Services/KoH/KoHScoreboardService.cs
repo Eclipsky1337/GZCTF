@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using GZCTF.Models.Data;
 using GZCTF.Models.Request.Game;
 using GZCTF.Repositories.Interface;
@@ -68,7 +71,7 @@ public sealed class KoHScoreboardService(
 
     private async Task<KoHScoreboardModel> GenerateScoreboardAsync(Game game, CancellationToken token)
     {
-        var data = await LoadAsync(game, token);
+        var data = await LoadAsync(game, includeSnapshotHistory: false, token);
         var teams = BuildTeamRows(data);
 
         var challenges = data.Challenges.Select(challenge =>
@@ -78,6 +81,8 @@ public sealed class KoHScoreboardService(
             var latest = data.Reports
                 .Where(r => r.ChallengeId == challenge.Id)
                 .OrderByDescending(r => r.UnitSequence)
+                .ThenByDescending(r => r.Revision)
+                .ThenByDescending(r => r.Id)
                 .FirstOrDefault();
 
             return new KoHChallengeInfo
@@ -95,7 +100,8 @@ public sealed class KoHScoreboardService(
 
         return new()
         {
-            UpdateTimeUtc = DateTimeOffset.UtcNow,
+            UpdateTimeUtc = data.LastModifiedUtc,
+            Version = data.Version,
             Challenges = challenges,
             Teams = teams,
             Divisions = data.Divisions
@@ -104,7 +110,7 @@ public sealed class KoHScoreboardService(
 
     private async Task<KoHTimelineModel> GenerateTimelineAsync(Game game, CancellationToken token)
     {
-        var data = await LoadAsync(game, token);
+        var data = await LoadAsync(game, includeSnapshotHistory: true, token);
         var timelines = KoHStandings.BuildTimeline(data.Histories);
         var rows = BuildTeamRows(data);
 
@@ -123,7 +129,12 @@ public sealed class KoHScoreboardService(
             };
         }
 
-        var result = new KoHTimelineModel { Scope = "KoH" };
+        var result = new KoHTimelineModel
+        {
+            UpdateTimeUtc = data.LastModifiedUtc,
+            Version = data.Version,
+            Scope = "KoH"
+        };
 
         var overall = rows.Take(TopTeams).Select(BuildTeam).ToList();
         if (overall.Count > 0)
@@ -182,15 +193,28 @@ public sealed class KoHScoreboardService(
 
         AssignRanks(rows.Select(r => r.Row).ToList());
 
+        var lastModified = jeopardy.UpdateTimeUtc > koh.UpdateTimeUtc ? jeopardy.UpdateTimeUtc : koh.UpdateTimeUtc;
+
         return new()
         {
-            UpdateTimeUtc = DateTimeOffset.UtcNow,
+            UpdateTimeUtc = lastModified,
+            Version = ComputeTotalVersion(koh, jeopardy, lastModified),
             Teams = rows.Select(r => r.Row).ToList(),
             Divisions = koh.Divisions
         };
     }
 
-    private async Task<LoadedData> LoadAsync(Game game, CancellationToken token)
+    /// <summary>
+    /// Loads only what the requested view needs:
+    /// <list type="bullet">
+    /// <item>scoreboards read the effective (highest) revision of every unit;</item>
+    /// <item>scoreboards additionally need the previous revision of the latest unit
+    /// for the Snapshot delta;</item>
+    /// <item>timelines replay every revision of Snapshot challenges, but only the
+    /// effective revision of each RoundSum unit.</item>
+    /// </list>
+    /// </summary>
+    private async Task<LoadedData> LoadAsync(Game game, bool includeSnapshotHistory, CancellationToken token)
     {
         var divisions = await db.Divisions.AsNoTracking()
             .Where(d => d.GameId == game.Id)
@@ -206,39 +230,99 @@ public sealed class KoHScoreboardService(
             .ToListAsync(token);
 
         if (challenges.Count == 0)
-            return new(challenges, [], new Dictionary<int, KoHChallengeStanding>(), [], [], new(), divisions);
+            return new(challenges, [], new Dictionary<int, KoHChallengeStanding>(), [], [], new(), divisions,
+                game.StartTimeUtc, string.Empty);
 
         var challengeIds = challenges.Select(c => c.Id).ToArray();
 
-        var reports = await db.KoHReports.AsNoTracking()
-            .Where(r => challengeIds.Contains(r.ChallengeId) && !r.IsTest)
-            .Select(r => new ReportRow(r.Id, r.ChallengeId, r.Unit.Sequence, r.Unit.RoundId, r.Revision,
-                r.ResultType, r.Settlement, r.AcceptedAt, r.RawResultsJson))
-            .ToListAsync(token);
+        // Highest revision per unit: the only revision that contributes to scores.
+        var effective = await QueryReportsAsync(
+            db.KoHReports.AsNoTracking()
+                .Where(r => challengeIds.Contains(r.ChallengeId) && !r.IsTest)
+                .Where(r => r.Revision == db.KoHReports
+                    .Where(x => x.UnitId == r.UnitId)
+                    .Max(x => x.Revision)),
+            token);
+
+        var effectiveByChallenge = effective.ToLookup(r => r.ChallengeId);
+        var configs = challenges.ToDictionary(
+            c => c.Id,
+            c => BuildConfig(c, effectiveByChallenge[c.Id]));
+
+        var snapshotRows = new Dictionary<int, List<ReportRow>>();
+        var previousRevisions = new Dictionary<int, ReportRow>();
+
+        if (includeSnapshotHistory)
+        {
+            var snapshotIds = challenges
+                .Where(c => configs[c.Id].Settlement == KoHSettlement.Snapshot)
+                .Select(c => c.Id)
+                .ToArray();
+
+            if (snapshotIds.Length > 0)
+            {
+                var rows = await QueryReportsAsync(
+                    db.KoHReports.AsNoTracking()
+                        .Where(r => snapshotIds.Contains(r.ChallengeId) && !r.IsTest),
+                    token);
+
+                foreach (var group in rows.GroupBy(r => r.ChallengeId))
+                    snapshotRows[group.Key] = group.ToList();
+            }
+        }
+        else
+        {
+            foreach (var challenge in challenges)
+            {
+                if (configs[challenge.Id].Settlement != KoHSettlement.Snapshot)
+                    continue;
+
+                var latest = effectiveByChallenge[challenge.Id]
+                    .OrderByDescending(r => r.UnitSequence)
+                    .ThenByDescending(r => r.Revision)
+                    .FirstOrDefault();
+
+                if (latest is null)
+                    continue;
+
+                var previous = await QueryReportsAsync(
+                    db.KoHReports.AsNoTracking()
+                        .Where(r => r.UnitId == latest.UnitId && !r.IsTest && r.Revision < latest.Revision)
+                        .OrderByDescending(r => r.Revision)
+                        .Take(1),
+                    token);
+
+                if (previous.Count > 0)
+                    previousRevisions[challenge.Id] = previous[0];
+            }
+        }
 
         var histories = new List<KoHChallengeHistory>(challenges.Count);
+        var reports = new List<ReportRow>();
+
         foreach (var challenge in challenges)
         {
-            var challengeReports = reports
-                .Where(r => r.ChallengeId == challenge.Id)
+            var config = configs[challenge.Id];
+            List<ReportRow> rows;
+            if (includeSnapshotHistory && config.Settlement == KoHSettlement.Snapshot)
+                rows = snapshotRows.GetValueOrDefault(challenge.Id) ?? new List<ReportRow>();
+            else
+                rows = new List<ReportRow>(effectiveByChallenge[challenge.Id]);
+
+            if (!includeSnapshotHistory && previousRevisions.TryGetValue(challenge.Id, out var previous))
+                rows.Add(previous);
+
+            reports.AddRange(rows);
+
+            var snapshots = rows
                 .OrderBy(r => r.UnitSequence)
                 .ThenBy(r => r.Revision)
                 .ThenBy(r => r.Id)
+                .Select(r => new KoHReportSnapshot(r.Id, r.UnitSequence, r.Revision, r.AcceptedAt,
+                    KoHReportReader.Deserialize(r.ResultsJson)))
                 .ToList();
 
-            var state = challenge.KoHState;
-            var config = state is not null
-                ? new KoHChallengeConfig(state.ResultType, state.Settlement, state.HighPoints,
-                    state.LowPoints, state.Decay, state.RankLimit)
-                : challengeReports.Count > 0
-                    ? new KoHChallengeConfig(challengeReports[0].ResultType,
-                        challengeReports[0].Settlement, 100m, 0m, 0.8m, null)
-                    : new KoHChallengeConfig(KoHResultType.Rank, KoHSettlement.RoundSum,
-                        100m, 0m, 0.8m, null);
-
-            histories.Add(new(challenge.Id, config,
-                challengeReports.Select(r => new KoHReportSnapshot(r.Id, r.UnitSequence, r.Revision,
-                    r.AcceptedAt, KoHReportReader.Deserialize(r.ResultsJson))).ToList()));
+            histories.Add(new(challenge.Id, config, snapshots));
         }
 
         var standings = histories.ToDictionary(h => h.ChallengeId, KoHStandings.Calculate);
@@ -250,14 +334,46 @@ public sealed class KoHScoreboardService(
             .ToListAsync(token);
 
         var lastByParticipation = new Dictionary<int, DateTimeOffset>();
-        foreach (var report in reports)
-        foreach (var result in KoHReportReader.Deserialize(report.ResultsJson))
+        foreach (var history in histories)
+        foreach (var report in history.Reports)
+        foreach (var result in report.Results)
             if (!lastByParticipation.TryGetValue(result.ParticipationId, out var time) ||
                 time < report.AcceptedAt)
                 lastByParticipation[result.ParticipationId] = report.AcceptedAt;
 
-        return new(challenges, histories, standings, teams, reports, lastByParticipation, divisions);
+        var lastModified = game.StartTimeUtc;
+        foreach (var report in reports)
+            if (report.AcceptedAt > lastModified)
+                lastModified = report.AcceptedAt;
+
+        foreach (var challenge in challenges)
+            if (challenge.KoHState?.UpdatedAt is { } updatedAt && updatedAt > lastModified)
+                lastModified = updatedAt;
+
+        var version = ComputeVersion(challenges, histories, teams, divisions);
+
+        return new(challenges, histories, standings, teams, reports, lastByParticipation, divisions,
+            lastModified, version);
     }
+
+    private static KoHChallengeConfig BuildConfig(GameChallenge challenge, IEnumerable<ReportRow> reports)
+    {
+        if (challenge.KoHState is { } state)
+            return new(state.ResultType, state.Settlement, state.HighPoints, state.LowPoints,
+                state.Decay, state.RankLimit);
+
+        var first = reports.FirstOrDefault();
+        return first is not null
+            ? new(first.ResultType, first.Settlement, 100m, 0m, 0.8m, null)
+            : new(KoHResultType.Rank, KoHSettlement.RoundSum, 100m, 0m, 0.8m, null);
+    }
+
+    private static async Task<List<ReportRow>> QueryReportsAsync(IQueryable<KoHReport> query,
+        CancellationToken token) =>
+        await query
+            .Select(r => new ReportRow(r.Id, r.ChallengeId, r.UnitId, r.Unit.Sequence, r.Unit.RoundId,
+                r.Revision, r.ResultType, r.Settlement, r.AcceptedAt, r.RawResultsJson))
+            .ToListAsync(token);
 
     private static List<KoHTeamScoreRow> BuildTeamRows(LoadedData data)
     {
@@ -344,6 +460,74 @@ public sealed class KoHScoreboardService(
             .ToList();
     }
 
+    /// <summary>
+    /// Stable fingerprint of everything that affects the response body. Used as
+    /// the ETag so cache regeneration alone does not invalidate client caches.
+    /// </summary>
+    private static string ComputeVersion(IReadOnlyList<GameChallenge> challenges,
+        IReadOnlyList<KoHChallengeHistory> histories, IReadOnlyList<Participation> teams,
+        IReadOnlyList<KoHDivisionItem> divisions)
+    {
+        var builder = new StringBuilder();
+
+        foreach (var challenge in challenges.OrderBy(c => c.Id))
+        {
+            builder.Append(challenge.Id).Append('|')
+                .Append(challenge.IsEnabled).Append('|')
+                .Append(challenge.Title).Append('|')
+                .Append((byte)challenge.Category).Append('|')
+                .Append(challenge.DeadlineUtc?.UtcTicks).Append(';');
+        }
+
+        foreach (var history in histories.OrderBy(h => h.ChallengeId))
+        {
+            var config = history.Config;
+            builder.Append(history.ChallengeId).Append('|')
+                .Append(config.ResultType).Append('|')
+                .Append(config.Settlement).Append('|')
+                .Append(config.HighPoints.ToString(CultureInfo.InvariantCulture)).Append('|')
+                .Append(config.LowPoints.ToString(CultureInfo.InvariantCulture)).Append('|')
+                .Append(config.Decay.ToString(CultureInfo.InvariantCulture)).Append('|')
+                .Append(config.RankLimit).Append(';');
+
+            foreach (var report in history.Reports.OrderBy(r => r.ReportId))
+                builder.Append(report.ReportId).Append(':')
+                    .Append(report.UnitSequence).Append(':')
+                    .Append(report.Revision).Append(':')
+                    .Append(report.AcceptedAt.UtcTicks).Append(',');
+
+            builder.Append(';');
+        }
+
+        foreach (var team in teams.OrderBy(t => t.Id))
+        {
+            builder.Append(team.Id).Append(':')
+                .Append(team.TeamId).Append(':')
+                .Append(team.Team.Name).Append(':')
+                .Append(team.DivisionId).Append(':')
+                .Append(team.Division?.Name).Append(':')
+                .Append(team.Team.AvatarUrl).Append(';');
+        }
+
+        foreach (var division in divisions.OrderBy(d => d.Id))
+            builder.Append(division.Id).Append(':').Append(division.Name).Append(';');
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))[..16];
+    }
+
+    private static string ComputeTotalVersion(KoHScoreboardModel koh, ScoreboardModel jeopardy,
+        DateTimeOffset lastModified)
+    {
+        var raw = string.Join('|',
+            koh.Version,
+            lastModified.UtcTicks,
+            jeopardy.UpdateTimeUtc.UtcTicks,
+            jeopardy.Items.Count,
+            jeopardy.ChallengeCount);
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..16];
+    }
+
     private sealed record LoadedData(
         List<GameChallenge> Challenges,
         List<KoHChallengeHistory> Histories,
@@ -351,11 +535,14 @@ public sealed class KoHScoreboardService(
         List<Participation> Teams,
         List<ReportRow> Reports,
         Dictionary<int, DateTimeOffset> LastByParticipation,
-        List<KoHDivisionItem> Divisions);
+        List<KoHDivisionItem> Divisions,
+        DateTimeOffset LastModifiedUtc,
+        string Version);
 
     private sealed record ReportRow(
         long Id,
         int ChallengeId,
+        long UnitId,
         int UnitSequence,
         string RoundId,
         int Revision,

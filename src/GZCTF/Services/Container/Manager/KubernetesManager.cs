@@ -15,6 +15,9 @@ namespace GZCTF.Services.Container.Manager;
 
 public class KubernetesManager : IContainerManager
 {
+    private const int MaxCreateAttempts = 3;
+    private static readonly TimeSpan CreateRetryDelay = TimeSpan.FromMilliseconds(250);
+
     private readonly Kubernetes _client;
     private readonly ILogger<KubernetesManager> _logger;
     private readonly KubernetesMetadata _meta;
@@ -146,21 +149,7 @@ public class KubernetesManager : IContainerManager
         if (config.Role is not null)
             pod.Metadata.Labels[KoHRunnerConstants.RoleLabel] = config.Role;
 
-        try
-        {
-            pod = await _client.CreateNamespacedPodAsync(pod, options.Namespace, cancellationToken: token);
-        }
-        catch (HttpOperationException e)
-        {
-            _logger.LogCreationFailedWithHttpContext(name, e.Response.StatusCode, e.Response.Content);
-            return null;
-        }
-        catch (Exception e)
-        {
-            _logger.LogErrorMessage(e,
-                StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerCreationFailed), name]);
-            return null;
-        }
+        pod = await CreatePodWithRetryAsync(pod, options.Namespace, token);
 
         if (pod is null)
         {
@@ -190,42 +179,15 @@ public class KubernetesManager : IContainerManager
             }
         };
 
-        try
+        var createdService = await CreateServiceWithRetryAsync(service, _meta.Config.Namespace, token);
+        if (createdService is null)
         {
-            service = await _client.CoreV1.CreateNamespacedServiceAsync(service, _meta.Config.Namespace,
-                cancellationToken: token);
-        }
-        catch (HttpOperationException e)
-        {
-            try
-            {
-                // remove the pod if service creation failed, ignore the error
-                await _client.CoreV1.DeleteNamespacedPodAsync(name, _meta.Config.Namespace, cancellationToken: token);
-            }
-            catch
-            {
-                // ignored
-            }
-
-            _logger.LogServiceCreationFailedWithHttpContext(name, e.Response.StatusCode, e.Response.Content);
+            // Remove the pod if service creation failed; the retry helper already logged.
+            await TryDeletePodAsync(name, _meta.Config.Namespace, token, force: true);
             return null;
         }
-        catch (Exception e)
-        {
-            try
-            {
-                // remove the pod if service creation failed, ignore the error
-                await _client.CoreV1.DeleteNamespacedPodAsync(name, _meta.Config.Namespace, cancellationToken: token);
-            }
-            catch
-            {
-                // ignored
-            }
 
-            _logger.LogErrorMessage(e,
-                StaticLocalizer[nameof(Resources.Program.ContainerManager_ServiceCreationFailed), name]);
-            return null;
-        }
+        service = createdService;
 
         var container = new Models.Data.Container
         {
@@ -249,32 +211,159 @@ public class KubernetesManager : IContainerManager
 
     public async Task DestroyContainerAsync(Models.Data.Container container, CancellationToken token = default)
     {
+        // Delete both resources independently: a failed Service deletion must not
+        // skip the Pod deletion (a leftover Pod with a deterministic name would
+        // otherwise block every subsequent creation).
+        await TryDeleteServiceAsync(container.ContainerId, _meta.Config.Namespace, token);
+        await TryDeletePodAsync(container.ContainerId, _meta.Config.Namespace, token, force: false);
+
+        container.Status = ContainerStatus.Destroyed;
+    }
+
+    private async Task<V1Pod?> CreatePodWithRetryAsync(V1Pod pod, string ns, CancellationToken token)
+    {
+        var name = pod.Metadata.Name;
+
+        for (var attempt = 1; attempt <= MaxCreateAttempts; attempt++)
+        {
+            try
+            {
+                return await _client.CoreV1.CreateNamespacedPodAsync(pod, ns, cancellationToken: token);
+            }
+            catch (HttpOperationException e) when (e.Response?.StatusCode == HttpStatusCode.Conflict)
+            {
+                // A deterministic name (KoH containers) can collide with a stale Pod.
+                _logger.SystemLog(
+                    StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerExisted), name],
+                    TaskStatus.Duplicate, LogLevel.Warning);
+
+                await DeletePodAndServiceAsync(name, ns, token);
+
+                if (attempt < MaxCreateAttempts)
+                    await Task.Delay(CreateRetryDelay, token);
+            }
+            catch (HttpOperationException e)
+            {
+                _logger.LogCreationFailedWithHttpContext(name,
+                    e.Response?.StatusCode ?? HttpStatusCode.BadRequest,
+                    e.Response?.Content ?? string.Empty);
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                _logger.LogErrorMessage(e,
+                    StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerCreationFailed), name]);
+                return null;
+            }
+        }
+
+        _logger.SystemLog(
+            StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerCreationFailed), name],
+            TaskStatus.Failed, LogLevel.Warning);
+        return null;
+    }
+
+    private async Task<V1Service?> CreateServiceWithRetryAsync(V1Service service, string ns, CancellationToken token)
+    {
+        var name = service.Metadata.Name;
+
+        for (var attempt = 1; attempt <= MaxCreateAttempts; attempt++)
+        {
+            try
+            {
+                return await _client.CoreV1.CreateNamespacedServiceAsync(service, ns, cancellationToken: token);
+            }
+            catch (HttpOperationException e) when (e.Response?.StatusCode == HttpStatusCode.Conflict)
+            {
+                _logger.SystemLog(
+                    StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerExisted), name],
+                    TaskStatus.Duplicate, LogLevel.Warning);
+
+                await TryDeleteServiceAsync(name, ns, token);
+
+                if (attempt < MaxCreateAttempts)
+                    await Task.Delay(CreateRetryDelay, token);
+            }
+            catch (HttpOperationException e)
+            {
+                _logger.LogServiceCreationFailedWithHttpContext(name,
+                    e.Response?.StatusCode ?? HttpStatusCode.BadRequest,
+                    e.Response?.Content ?? string.Empty);
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                _logger.LogErrorMessage(e,
+                    StaticLocalizer[nameof(Resources.Program.ContainerManager_ServiceCreationFailed), name]);
+                return null;
+            }
+        }
+
+        _logger.SystemLog(
+            StaticLocalizer[nameof(Resources.Program.ContainerManager_ServiceCreationFailed), name],
+            TaskStatus.Failed, LogLevel.Warning);
+        return null;
+    }
+
+    private async Task DeletePodAndServiceAsync(string name, string ns, CancellationToken token)
+    {
+        await TryDeleteServiceAsync(name, ns, token);
+        await TryDeletePodAsync(name, ns, token, force: true);
+    }
+
+    private async Task<bool> TryDeletePodAsync(string name, string ns, CancellationToken token, bool force)
+    {
         try
         {
-            await _client.CoreV1.DeleteNamespacedServiceAsync(container.ContainerId, _meta.Config.Namespace,
-                cancellationToken: token);
-            await _client.CoreV1.DeleteNamespacedPodAsync(container.ContainerId, _meta.Config.Namespace,
-                cancellationToken: token);
+            await _client.CoreV1.DeleteNamespacedPodAsync(name, ns,
+                gracePeriodSeconds: force ? 0 : (int?)null, cancellationToken: token);
+            return true;
         }
-        catch (HttpOperationException e)
+        catch (HttpOperationException e) when (e.Response?.StatusCode == HttpStatusCode.NotFound)
         {
-            if (e.Response.StatusCode == HttpStatusCode.NotFound)
-            {
-                container.Status = ContainerStatus.Destroyed;
-                return;
-            }
-
-            _logger.LogDeletionFailedWithHttpContext(container.LogId, e.Response.StatusCode, e.Response.Content);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception e)
         {
             _logger.LogErrorMessage(e,
-                StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerDeletionFailed),
-                    container.LogId]);
-            return;
+                StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerDeletionFailed), name]);
+            return false;
         }
+    }
 
-        container.Status = ContainerStatus.Destroyed;
+    private async Task<bool> TryDeleteServiceAsync(string name, string ns, CancellationToken token)
+    {
+        try
+        {
+            await _client.CoreV1.DeleteNamespacedServiceAsync(name, ns, cancellationToken: token);
+            return true;
+        }
+        catch (HttpOperationException e) when (e.Response?.StatusCode == HttpStatusCode.NotFound)
+        {
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            _logger.LogErrorMessage(e,
+                StaticLocalizer[nameof(Resources.Program.ContainerManager_ContainerDeletionFailed), name]);
+            return false;
+        }
     }
 
     private static IList<V1EnvVar> BuildContainerEnv(ContainerConfig config)

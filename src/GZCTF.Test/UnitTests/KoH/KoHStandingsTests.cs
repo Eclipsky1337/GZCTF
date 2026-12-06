@@ -192,4 +192,170 @@ public class KoHStandingsTests
         AssertTimeline(timelines[1], (1, 100m), (2, 180m));
         AssertTimeline(timelines[2], (2, 100m));
     }
+
+    [Fact]
+    public void Timeline_MatchesFullRecomputation()
+    {
+        var random = new Random(20261206);
+
+        for (var round = 0; round < 25; round++)
+        {
+            var histories = new List<KoHChallengeHistory>();
+            var reportId = 1L;
+            var minute = 1;
+
+            for (var challengeId = 1; challengeId <= 3; challengeId++)
+            {
+                var config = ((challengeId + round) % 3) switch
+                {
+                    0 => RankSnapshot,
+                    1 => RankRoundSum,
+                    _ => ScoreRoundSum
+                };
+
+                var reports = new List<KoHReportSnapshot>();
+                var unitCount = random.Next(1, 4);
+
+                for (var unit = 1; unit <= unitCount; unit++)
+                {
+                    var revisionCount = random.Next(1, 5);
+
+                    for (var revision = 1; revision <= revisionCount; revision++)
+                    {
+                        var rows = Enumerable.Range(1, 5)
+                            .Where(_ => random.Next(0, 4) != 0)
+                            .Select(id => config.ResultType == KoHResultType.Rank
+                                ? (id, random.Next(1, 7))
+                                : (id, random.Next(-20, 60)))
+                            .ToArray();
+
+                        var results = config.ResultType == KoHResultType.Rank
+                            ? rows.Select(r => new KoHRawResult
+                            {
+                                ParticipationId = r.Item1, Rank = r.Item2
+                            }).ToList()
+                            : rows.Select(r => new KoHRawResult
+                            {
+                                ParticipationId = r.Item1, Score = r.Item2
+                            }).ToList();
+
+                        reports.Add(new KoHReportSnapshot(reportId++, unit, revision, At(minute++), results));
+                    }
+                }
+
+                histories.Add(new(challengeId, config, reports));
+            }
+
+            var actual = KoHStandings.BuildTimeline(histories);
+            var expected = ReferenceTimeline(histories);
+
+            Assert.Equal(expected.Count, actual.Count);
+
+            foreach (var (participationId, expectedPoints) in expected)
+            {
+                var actualPoints = actual[participationId];
+                Assert.Equal(expectedPoints.Count, actualPoints.Count);
+
+                for (var i = 0; i < expectedPoints.Count; i++)
+                {
+                    Assert.Equal(expectedPoints[i].Time, actualPoints[i].Time);
+                    Assert.Equal(expectedPoints[i].Score, actualPoints[i].Score);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Straightforward per-event full recomputation, kept as the reference for
+    /// the incremental implementation in <see cref="KoHStandings.BuildTimeline"/>.
+    /// </summary>
+    private static Dictionary<int, List<KoHScorePoint>> ReferenceTimeline(
+        IReadOnlyList<KoHChallengeHistory> histories)
+    {
+        var events = histories
+            .SelectMany(h => h.Reports.Select(r => (History: h, Report: r)))
+            .OrderBy(e => e.Report.AcceptedAt)
+            .ThenBy(e => e.Report.ReportId)
+            .ToList();
+
+        var units = new Dictionary<int, Dictionary<int, Dictionary<int, decimal>>>();
+        var snapshots = new Dictionary<int, Dictionary<int, decimal>>();
+        var lastEmits = new Dictionary<int, decimal>();
+        var timelines = new Dictionary<int, List<KoHScorePoint>>();
+
+        foreach (var (history, report) in events)
+        {
+            var points = ReferenceScore(history.Config, report.Results);
+
+            if (history.Config.Settlement == KoHSettlement.Snapshot)
+            {
+                snapshots[history.ChallengeId] = points;
+            }
+            else
+            {
+                if (!units.TryGetValue(history.ChallengeId, out var challengeUnits))
+                {
+                    challengeUnits = [];
+                    units[history.ChallengeId] = challengeUnits;
+                }
+
+                challengeUnits[report.UnitSequence] = points;
+            }
+
+            var totals = new Dictionary<int, decimal>();
+            foreach (var challengeUnits in units.Values)
+            foreach (var unit in challengeUnits.Values)
+            foreach (var (participationId, value) in unit)
+                totals[participationId] = totals.GetValueOrDefault(participationId) + value;
+
+            foreach (var snapshot in snapshots.Values)
+            foreach (var (participationId, value) in snapshot)
+                totals[participationId] = totals.GetValueOrDefault(participationId) + value;
+
+            foreach (var (participationId, total) in totals)
+            {
+                if (lastEmits.TryGetValue(participationId, out var previous) && previous == total)
+                    continue;
+
+                lastEmits[participationId] = total;
+                EmitExpected(timelines, participationId, report.AcceptedAt, total);
+            }
+
+            foreach (var (participationId, previous) in lastEmits.ToList())
+            {
+                if (totals.ContainsKey(participationId) || previous == 0)
+                    continue;
+
+                lastEmits[participationId] = 0;
+                EmitExpected(timelines, participationId, report.AcceptedAt, 0);
+            }
+        }
+
+        return timelines;
+    }
+
+    private static Dictionary<int, decimal> ReferenceScore(KoHChallengeConfig config,
+        IReadOnlyList<KoHRawResult> results) =>
+        results.ToDictionary(
+            result => result.ParticipationId,
+            result => config.ResultType == KoHResultType.Rank
+                ? result.Rank is > 0
+                    ? KoHScoring.CalculateRankPoints(result.Rank.Value, config.HighPoints, config.LowPoints,
+                        config.Decay, config.RankLimit)
+                    : 0.0000m
+                : result.Score is decimal score
+                    ? KoHScoring.Normalize(score)
+                    : 0.0000m);
+
+    private static void EmitExpected(Dictionary<int, List<KoHScorePoint>> timelines, int participationId,
+        DateTimeOffset time, decimal score)
+    {
+        if (!timelines.TryGetValue(participationId, out var points))
+        {
+            points = [];
+            timelines[participationId] = points;
+        }
+
+        points.Add(new(time, score));
+    }
 }

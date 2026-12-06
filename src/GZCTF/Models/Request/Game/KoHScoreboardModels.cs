@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using MemoryPack;
 
 namespace GZCTF.Models.Request.Game;
@@ -7,6 +8,12 @@ namespace GZCTF.Models.Request.Game;
 public partial class KoHScoreboardModel
 {
     public DateTimeOffset UpdateTimeUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Content fingerprint used as the ETag; not exposed to clients
+    /// </summary>
+    [JsonIgnore]
+    public string Version { get; set; } = string.Empty;
 
     public List<KoHChallengeInfo> Challenges { get; set; } = [];
 
@@ -98,6 +105,14 @@ public partial class KoHDivisionItem
 [MemoryPackable]
 public partial class KoHTimelineModel
 {
+    public DateTimeOffset UpdateTimeUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Content fingerprint used as the ETag; not exposed to clients
+    /// </summary>
+    [JsonIgnore]
+    public string Version { get; set; } = string.Empty;
+
     [Required]
     public string Scope { get; set; } = "KoH";
 
@@ -144,6 +159,12 @@ public partial class KoHTimelinePoint
 public partial class TotalScoreboardModel
 {
     public DateTimeOffset UpdateTimeUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Content fingerprint used as the ETag; not exposed to clients
+    /// </summary>
+    [JsonIgnore]
+    public string Version { get; set; } = string.Empty;
 
     public List<TotalTeamScoreRow> Teams { get; set; } = [];
 

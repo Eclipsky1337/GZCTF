@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using GZCTF.Models;
 using GZCTF.Models.Data;
 using GZCTF.Models.Request.Game;
 using GZCTF.Repositories.Interface;
@@ -126,6 +127,17 @@ public sealed class KoHGameService(
 
         if (unit is null)
         {
+            var unitCount = await db.KoHUnits
+                .CountAsync(u => u.SessionId == context.SessionId, token);
+
+            if (unitCount >= Limits.MaxKoHUnitsPerSession)
+            {
+                logger.LogWarning(
+                    "KoH session {SessionId} rejected round {RoundId}: unit limit ({Limit}) reached",
+                    context.SessionId, roundId, Limits.MaxKoHUnitsPerSession);
+                return InvalidReport<KoHGameReportResponse>();
+            }
+
             var sequence = await db.KoHUnits
                 .Where(u => u.SessionId == context.SessionId)
                 .MaxAsync(u => (int?)u.Sequence, token) ?? 0;
@@ -184,6 +196,11 @@ public sealed class KoHGameService(
         unit.LastAcceptedAt = now;
 
         await db.SaveChangesAsync(token);
+
+        // Keep only the most recent revisions of one unit. The effective (highest)
+        // revision is all scoring needs; older revisions are only useful for audit.
+        await PruneRevisionsAsync(context.SessionId, unit.Id, token);
+
         await transaction.CommitAsync(token);
 
         if (!context.IsTest)
@@ -370,6 +387,23 @@ public sealed class KoHGameService(
     private async Task<bool> HasChallengeAccess(int? divisionId, int challengeId, CancellationToken token) =>
         (await divisionRepository.GetPermission(divisionId, challengeId, token))
         .HasFlag(GamePermission.ViewChallenge);
+
+    private async Task PruneRevisionsAsync(Guid sessionId, long unitId, CancellationToken token)
+    {
+        var staleReportIds = await db.KoHReports
+            .Where(r => r.SessionId == sessionId && r.UnitId == unitId)
+            .OrderByDescending(r => r.Revision)
+            .Skip(Limits.MaxKoHRevisionsPerUnit)
+            .Select(r => r.Id)
+            .ToListAsync(token);
+
+        if (staleReportIds.Count == 0)
+            return;
+
+        await db.KoHReports
+            .Where(r => staleReportIds.Contains(r.Id))
+            .ExecuteDeleteAsync(token);
+    }
 
     private async Task InvalidateCachesAsync(int gameId)
     {

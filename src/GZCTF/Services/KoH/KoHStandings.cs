@@ -118,6 +118,7 @@ public static class KoHStandings
 
         var roundSumUnits = new Dictionary<int, Dictionary<int, Dictionary<int, decimal>>>();
         var snapshots = new Dictionary<int, Dictionary<int, decimal>>();
+        var totals = new Dictionary<int, decimal>();
         var lastEmitted = new Dictionary<int, decimal>();
         var timelines = new Dictionary<int, List<KoHScorePoint>>();
 
@@ -126,8 +127,12 @@ public static class KoHStandings
             var config = history.Config;
             var points = Score(config, report.Results);
 
+            // Only the contribution of this challenge changes; apply the delta to the
+            // running totals instead of recomputing every unit for every event.
+            Dictionary<int, decimal> previous;
             if (config.Settlement == KoHSettlement.Snapshot)
             {
+                previous = snapshots.GetValueOrDefault(history.ChallengeId) ?? EmptyPoints;
                 snapshots[history.ChallengeId] = points;
             }
             else
@@ -138,36 +143,22 @@ public static class KoHStandings
                     roundSumUnits[history.ChallengeId] = units;
                 }
 
+                previous = units.GetValueOrDefault(report.UnitSequence) ?? EmptyPoints;
                 units[report.UnitSequence] = points;
             }
 
-            var totals = new Dictionary<int, decimal>();
-            foreach (var unitMap in roundSumUnits.Values)
-                foreach (var unit in unitMap.Values)
-                    foreach (var (participationId, value) in unit)
-                        totals[participationId] = totals.GetValueOrDefault(participationId) + value;
-
-            foreach (var snapshot in snapshots.Values)
-                foreach (var (participationId, value) in snapshot)
-                    totals[participationId] = totals.GetValueOrDefault(participationId) + value;
-
-            foreach (var (participationId, total) in totals)
+            foreach (var participationId in previous.Keys.Union(points.Keys))
             {
-                if (lastEmitted.TryGetValue(participationId, out var previous) && previous == total)
+                var total = totals.GetValueOrDefault(participationId)
+                            + points.GetValueOrDefault(participationId)
+                            - previous.GetValueOrDefault(participationId);
+                totals[participationId] = total;
+
+                if (lastEmitted.TryGetValue(participationId, out var last) && last == total)
                     continue;
 
                 lastEmitted[participationId] = total;
                 Emit(timelines, participationId, report.AcceptedAt, total);
-            }
-
-            // A full replacement may drop teams that were present in the previous revision.
-            foreach (var (participationId, previous) in lastEmitted.ToList())
-            {
-                if (totals.ContainsKey(participationId) || previous == 0)
-                    continue;
-
-                lastEmitted[participationId] = 0;
-                Emit(timelines, participationId, report.AcceptedAt, 0);
             }
         }
 
@@ -208,4 +199,9 @@ public static class KoHStandings
     private static IReadOnlyDictionary<int, decimal> ToReadOnly(Dictionary<int, decimal> values) => values;
 
     private static readonly IReadOnlyDictionary<int, decimal> Empty = new Dictionary<int, decimal>();
+
+    /// <summary>
+    /// Shared immutable empty map; never written to.
+    /// </summary>
+    private static readonly Dictionary<int, decimal> EmptyPoints = [];
 }

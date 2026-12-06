@@ -84,6 +84,7 @@ export interface KoHTimelineDivision {
 }
 
 export interface KoHTimelineModel {
+  updateTimeUtc?: number
   scope: string
   divisions: KoHTimelineDivision[]
 }

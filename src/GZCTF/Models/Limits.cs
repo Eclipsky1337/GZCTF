@@ -126,4 +126,14 @@ public static class Limits
     /// KoH results 请求体最大字节数
     /// </summary>
     public const int MaxKoHReportBodyBytes = 1024 * 1024;
+
+    /// <summary>
+    /// 每个 KoH 结算单元保留的最大 revision 数，超出后丢弃最旧的 revision
+    /// </summary>
+    public const int MaxKoHRevisionsPerUnit = 256;
+
+    /// <summary>
+    /// 每个 KoH 会话允许的最大结算单元数，超出后拒绝新的 roundId
+    /// </summary>
+    public const int MaxKoHUnitsPerSession = 10_000;
 }

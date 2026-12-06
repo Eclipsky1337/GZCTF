@@ -1993,6 +1993,8 @@ export interface KoHChallengeInfo {
 }
 
 export interface KoHTimelineModel {
+  /** @format uint64 */
+  updateTimeUtc?: number;
   /** @minLength 1 */
   scope: string;
   divisions: KoHTimelineDivision[];
