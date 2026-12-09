@@ -382,7 +382,16 @@
         },
         "report_detail": "报告详情",
         "no_reports": "暂无报告",
-        "score_curve_rank_only": "仅 Rank 模式提供分数曲线"
+        "score_curve_rank_only": "仅 Rank 模式提供分数曲线",
+        "sync": "后端同步",
+        "sync_listening": "已订阅（{{count}}）",
+        "sync_not_listening": "未订阅",
+        "sync_in_sync": "已同步",
+        "sync_behind": "未同步",
+        "sync_unreported": "未上报版本",
+        "sync_hint": "有资格的队伍：{{count}}。后端通过 /api/koh/events 获知封禁并上报已应用的版本；分数始终由平台过滤。",
+        "ignored": "已忽略",
+        "ignored_hint": "该队伍当前无资格，此结果不计分"
       }
     },
     "instances": {

@@ -13,6 +13,7 @@ namespace GZCTF.Services.KoH;
 public sealed class KoHScoreboardService(
     AppDbContext db,
     IGameRepository gameRepository,
+    KoHEligibilityService eligibility,
     CacheHelper cacheHelper,
     ILogger<KoHScoreboardService> logger)
 {
@@ -235,6 +236,9 @@ public sealed class KoHScoreboardService(
 
         var challengeIds = challenges.Select(c => c.Id).ToArray();
 
+        // Reports are kept as sent; ineligible teams are dropped here, at read time.
+        var eligible = await eligibility.GetEligibleAsync(game.Id, challengeIds, token);
+
         // Highest revision per unit: the only revision that contributes to scores.
         var effective = await QueryReportsAsync(
             db.KoHReports.AsNoTracking()
@@ -319,7 +323,8 @@ public sealed class KoHScoreboardService(
                 .ThenBy(r => r.Revision)
                 .ThenBy(r => r.Id)
                 .Select(r => new KoHReportSnapshot(r.Id, r.UnitSequence, r.Revision, r.AcceptedAt,
-                    KoHReportReader.Deserialize(r.ResultsJson)))
+                    KoHEligibility.Filter(KoHReportReader.Deserialize(r.ResultsJson), eligible[challenge.Id],
+                        config.ResultType)))
                 .ToList();
 
             histories.Add(new(challenge.Id, config, snapshots));
@@ -350,7 +355,7 @@ public sealed class KoHScoreboardService(
             if (challenge.KoHState?.UpdatedAt is { } updatedAt && updatedAt > lastModified)
                 lastModified = updatedAt;
 
-        var version = ComputeVersion(challenges, histories, teams, divisions);
+        var version = ComputeVersion(challenges, histories, teams, divisions, eligible);
 
         return new(challenges, histories, standings, teams, reports, lastByParticipation, divisions,
             lastModified, version);
@@ -466,7 +471,7 @@ public sealed class KoHScoreboardService(
     /// </summary>
     private static string ComputeVersion(IReadOnlyList<GameChallenge> challenges,
         IReadOnlyList<KoHChallengeHistory> histories, IReadOnlyList<Participation> teams,
-        IReadOnlyList<KoHDivisionItem> divisions)
+        IReadOnlyList<KoHDivisionItem> divisions, IReadOnlyDictionary<int, HashSet<int>> eligible)
     {
         var builder = new StringBuilder();
 
@@ -483,6 +488,8 @@ public sealed class KoHScoreboardService(
         {
             var config = history.Config;
             builder.Append(history.ChallengeId).Append('|')
+                .Append(KoHEligibility.ComputeVersion(eligible.GetValueOrDefault(history.ChallengeId) ?? []))
+                .Append('|')
                 .Append(config.ResultType).Append('|')
                 .Append(config.Settlement).Append('|')
                 .Append(config.HighPoints.ToString(CultureInfo.InvariantCulture)).Append('|')

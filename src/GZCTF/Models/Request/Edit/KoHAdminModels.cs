@@ -42,6 +42,28 @@ public class KoHAdminChallengeModel
     public DateTimeOffset? ReporterUpdatedAt { get; set; }
 
     /// <summary>
+    /// Number of teams that may currently take part in the challenge
+    /// </summary>
+    public int EligibleCount { get; set; }
+
+    /// <summary>
+    /// Version of the current eligible-team list, as pushed on the event stream
+    /// </summary>
+    public string EligibilityVersion { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Open event streams of the live backend
+    /// </summary>
+    public int EventSubscribers { get; set; }
+
+    /// <summary>
+    /// Eligibility version the live backend last reported working from
+    /// </summary>
+    public string? ReporterEligibilityVersion { get; set; }
+
+    public DateTimeOffset? ReporterEligibilityAt { get; set; }
+
+    /// <summary>
     /// The container can be restarted while the scoring window is open.
     /// </summary>
     public bool CanRestart { get; set; }
@@ -103,7 +125,15 @@ public class KoHAdminResultItem
 
     public decimal? Score { get; set; }
 
+    /// <summary>
+    /// Points after ineligible teams are removed (and ranks are compacted)
+    /// </summary>
     public decimal Points { get; set; }
+
+    /// <summary>
+    /// The team is not eligible now, so this result is not counted
+    /// </summary>
+    public bool Ignored { get; set; }
 }
 
 public class KoHTestSessionModel

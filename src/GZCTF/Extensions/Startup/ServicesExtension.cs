@@ -83,6 +83,9 @@ internal static class ServicesExtension
             builder.Services.AddScoped<IExerciseInstanceRepository, ExerciseInstanceRepository>();
             builder.Services.AddScoped<IExerciseChallengeRepository, ExerciseChallengeRepository>();
             builder.Services.AddScoped<IDivisionRepository, DivisionRepository>();
+            builder.Services.AddScoped<KoHEligibilityService>();
+            builder.Services.AddSingleton<KoHEligibilityNotifier>();
+            builder.Services.AddSingleton<KoHProxyConnectionTracker>();
             builder.Services.AddScoped<IKoHGameService, KoHGameService>();
             builder.Services.AddScoped<KoHScoreboardService>();
             builder.Services.AddScoped<KoHAdminService>();

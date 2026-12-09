@@ -14,7 +14,8 @@ namespace GZCTF.Services.KoH;
 
 public sealed class KoHGameService(
     AppDbContext db,
-    IDivisionRepository divisionRepository,
+    KoHEligibilityService eligibility,
+    KoHEligibilityNotifier notifier,
     IDataProtectionProvider dataProtectionProvider,
     CacheHelper cacheHelper,
     ILogger<KoHGameService> logger) : IKoHGameService
@@ -50,27 +51,22 @@ public sealed class KoHGameService(
         if (context.IsTest)
         {
             var hash = HashToken(request.TeamToken);
-            var team = await db.KoHTestTeams.AsNoTracking()
+            var testTeam = await db.KoHTestTeams.AsNoTracking()
                 .FirstOrDefaultAsync(t => t.SessionId == context.SessionId && t.TokenHash == hash, token);
 
-            return team is null
+            return testTeam is null
                 ? TeamNotEligible<KoHTeamVerificationModel>()
-                : Success<KoHTeamVerificationModel>(new(team.SyntheticParticipationId,
-                    team.SyntheticParticipationId, team.TeamName, null));
+                : Success<KoHTeamVerificationModel>(new(testTeam.SyntheticParticipationId,
+                    testTeam.SyntheticParticipationId, testTeam.TeamName, null));
         }
 
-        var participation = await db.Participations.AsNoTracking()
-            .Where(p => p.GameId == context.GameId && p.Token == request.TeamToken &&
-                        p.Status == ParticipationStatus.Accepted)
-            .Select(p => new { p.Id, p.TeamId, p.Team.Name, p.DivisionId })
-            .FirstOrDefaultAsync(token);
+        var team = await eligibility.ResolveTeamAsync(context.GameId, context.ChallengeId, request.TeamToken,
+            token);
 
-        if (participation is null ||
-            !await HasChallengeAccess(participation.DivisionId, context.ChallengeId, token))
-            return TeamNotEligible<KoHTeamVerificationModel>();
-
-        return Success<KoHTeamVerificationModel>(new(participation.Id, participation.TeamId,
-            participation.Name, participation.DivisionId));
+        return team is null
+            ? TeamNotEligible<KoHTeamVerificationModel>()
+            : Success<KoHTeamVerificationModel>(new(team.ParticipationId, team.TeamId, team.TeamName,
+                team.DivisionId));
     }
 
     public async Task<KoHGameServiceResult<KoHGameReportResponse>> ReportAsync(string? authorization,
@@ -79,6 +75,11 @@ public sealed class KoHGameService(
         var context = await AuthenticateAsync(authorization, token);
         if (context is null)
             return InvalidReporter<KoHGameReportResponse>();
+
+        // The backend tells which eligibility list it is working from; shown to admins
+        // so they can see whether a ban has reached the game.
+        if (!string.IsNullOrEmpty(request.EligibilityVersion))
+            notifier.RecordReporterVersion(context.SessionId, request.EligibilityVersion);
 
         if (!KoHReportReader.TryNormalize(context.ResultType, context.Settlement, roundId, request.Results,
                 context.IsTest, out var normalized) || normalized is null)
@@ -96,8 +97,14 @@ public sealed class KoHGameService(
         {
             if (!IsWithinWindow(context.Challenge, now))
                 return OutsideWindow<KoHGameReportResponse>();
-            if (!context.Challenge.IsEnabled ||
-                !await AreParticipantsEligibleAsync(context.GameId, context.ChallengeId, normalized.Results, token))
+            if (!context.Challenge.IsEnabled)
+                return TeamNotEligible<KoHGameReportResponse>();
+
+            // Only IDs that never belonged to this game are a backend error. Teams that are
+            // banned, suspended or cannot view the challenge are kept as reported and
+            // filtered when the board is read (see KoHEligibility), so one banned team
+            // never blocks the scoring of everyone else, and an unban restores its points.
+            if (!await AreGameParticipantsAsync(context.GameId, normalized.Results, token))
                 return TeamNotEligible<KoHGameReportResponse>();
         }
 
@@ -208,6 +215,99 @@ public sealed class KoHGameService(
 
         return Success<KoHGameReportResponse>(new(roundId, request.Revision, "accepted"));
     }
+
+    public async Task<KoHEligibilitySnapshot?> GetEligibilitySnapshotAsync(string? authorization,
+        CancellationToken token = default)
+    {
+        var context = await AuthenticateAsync(authorization, token);
+        if (context is null)
+            return null;
+
+        int[] ids;
+        if (context.IsTest)
+        {
+            if (context.TestSession is not { IsActive: true })
+                return null;
+
+            ids = await db.KoHTestTeams.AsNoTracking()
+                .Where(t => t.SessionId == context.SessionId)
+                .Select(t => t.SyntheticParticipationId)
+                .ToArrayAsync(token);
+        }
+        else
+        {
+            ids = [.. await eligibility.GetEligibleAsync(context.GameId, context.ChallengeId, token)];
+        }
+
+        Array.Sort(ids);
+        return new(context.SessionId, context.GameId, context.ChallengeId, KoHEligibility.ComputeVersion(ids),
+            ids);
+    }
+
+    public async Task<KoHProxyAccess> AuthorizeProxyAsync(Guid containerId, string? teamToken,
+        CancellationToken token = default)
+    {
+        var live = await db.KoHGameStates.AsNoTracking()
+            .Where(s => s.ContainerId == containerId)
+            .Select(s => new { s.Id, s.ChallengeId, s.Challenge.GameId, s.Challenge.IsEnabled })
+            .FirstOrDefaultAsync(token);
+
+        if (live is not null)
+        {
+            if (!live.IsEnabled)
+                return KoHProxyAccess.Denied;
+
+            var team = await eligibility.ResolveTeamAsync(live.GameId, live.ChallengeId, teamToken, token);
+            return team is null
+                ? KoHProxyAccess.Denied
+                : new(KoHProxyDecision.Allowed, false, live.Id, live.GameId, live.ChallengeId,
+                    team.ParticipationId);
+        }
+
+        var test = await db.KoHTestSessions.AsNoTracking()
+            .Where(s => s.ContainerId == containerId)
+            .Select(s => new { s.Id, s.ChallengeId, s.Challenge.GameId, s.ClosedAt, s.ExpiresAt })
+            .FirstOrDefaultAsync(token);
+
+        if (test is null)
+            return KoHProxyAccess.NotKoH;
+
+        if (test.ClosedAt is not null || test.ExpiresAt <= DateTimeOffset.UtcNow ||
+            string.IsNullOrWhiteSpace(teamToken))
+            return KoHProxyAccess.Denied;
+
+        var hash = HashToken(teamToken);
+        var testTeam = await db.KoHTestTeams.AsNoTracking()
+            .Where(t => t.SessionId == test.Id && t.TokenHash == hash)
+            .Select(t => (int?)t.SyntheticParticipationId)
+            .FirstOrDefaultAsync(token);
+
+        return testTeam is int participationId
+            ? new(KoHProxyDecision.Allowed, true, test.Id, test.GameId, test.ChallengeId, participationId)
+            : KoHProxyAccess.Denied;
+    }
+
+    public async Task<bool> IsProxyAccessValidAsync(KoHProxyAccess access, CancellationToken token = default)
+    {
+        if (access.Decision != KoHProxyDecision.Allowed)
+            return false;
+
+        if (access.IsTest)
+            return await db.KoHTestSessions.AsNoTracking()
+                .AnyAsync(s => s.Id == access.SessionId && s.ClosedAt == null &&
+                               s.ExpiresAt > DateTimeOffset.UtcNow, token);
+
+        var enabled = await db.GameChallenges.AsNoTracking()
+            .Where(c => c.Id == access.ChallengeId)
+            .Select(c => c.IsEnabled)
+            .FirstOrDefaultAsync(token);
+
+        return enabled && await eligibility.IsEligibleAsync(access.GameId, access.ChallengeId,
+            access.ParticipationId, token);
+    }
+
+    public Task<bool> IsLiveKoHContainerAsync(Guid containerId, CancellationToken token = default) =>
+        db.KoHGameStates.AsNoTracking().AnyAsync(s => s.ContainerId == containerId, token);
 
     public async Task<KoHGameState> EnsureStateAsync(int challengeId, CancellationToken token = default)
     {
@@ -347,27 +447,17 @@ public sealed class KoHGameService(
         return null;
     }
 
-    private async Task<bool> AreParticipantsEligibleAsync(int gameId, int challengeId,
-        IReadOnlyList<KoHRawResult> results, CancellationToken token)
+    private async Task<bool> AreGameParticipantsAsync(int gameId, IReadOnlyList<KoHRawResult> results,
+        CancellationToken token)
     {
         if (results.Count == 0)
             return true;
 
-        var participationIds = results.Select(r => r.ParticipationId).ToArray();
-        var participants = await db.Participations.AsNoTracking()
-            .Where(p => p.GameId == gameId && p.Status == ParticipationStatus.Accepted &&
-                        participationIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.DivisionId })
-            .ToListAsync(token);
+        var participationIds = results.Select(r => r.ParticipationId).Distinct().ToArray();
+        var count = await db.Participations.AsNoTracking()
+            .CountAsync(p => p.GameId == gameId && participationIds.Contains(p.Id), token);
 
-        if (participants.Count != participationIds.Distinct().Count())
-            return false;
-
-        foreach (var group in participants.GroupBy(p => p.DivisionId))
-            if (!await HasChallengeAccess(group.Key, challengeId, token))
-                return false;
-
-        return true;
+        return count == participationIds.Length;
     }
 
     private async Task<bool> AreTestParticipantsAsync(Guid sessionId, IReadOnlyList<KoHRawResult> results,
@@ -383,10 +473,6 @@ public sealed class KoHGameService(
 
         return count == participationIds.Length;
     }
-
-    private async Task<bool> HasChallengeAccess(int? divisionId, int challengeId, CancellationToken token) =>
-        (await divisionRepository.GetPermission(divisionId, challengeId, token))
-        .HasFlag(GamePermission.ViewChallenge);
 
     private async Task PruneRevisionsAsync(Guid sessionId, long unitId, CancellationToken token)
     {

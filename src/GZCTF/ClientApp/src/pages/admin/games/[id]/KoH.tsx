@@ -10,6 +10,7 @@ import {
   Table,
   Text,
   Title,
+  Tooltip,
 } from '@mantine/core'
 import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
@@ -35,6 +36,41 @@ const fmtTime = (value?: number | null) => (value ? dayjs(value).format('L LTS')
 
 const healthColor = (status: KoHHealthStatus) =>
   status === KoHHealthStatus.Healthy ? 'teal' : status === KoHHealthStatus.Unhealthy ? 'red' : 'gray'
+
+const SyncStatus: FC<{ challenge: KoHAdminChallengeModel }> = ({ challenge }) => {
+  const { t } = useTranslation()
+  const reported = challenge.reporterEligibilityVersion
+  const inSync = !!reported && reported === challenge.eligibilityVersion
+
+  return (
+    <Tooltip
+      multiline
+      w={280}
+      withArrow
+      label={t('admin.content.games.koh.sync_hint', { count: challenge.eligibleCount })}
+    >
+      <Stack gap={2} align="flex-start">
+        <Badge size="sm" variant="light" color={challenge.eventSubscribers > 0 ? 'teal' : 'gray'}>
+          {challenge.eventSubscribers > 0
+            ? t('admin.content.games.koh.sync_listening', { count: challenge.eventSubscribers })
+            : t('admin.content.games.koh.sync_not_listening')}
+        </Badge>
+        <Badge size="sm" variant="light" color={!reported ? 'gray' : inSync ? 'teal' : 'orange'}>
+          {!reported
+            ? t('admin.content.games.koh.sync_unreported')
+            : inSync
+              ? t('admin.content.games.koh.sync_in_sync')
+              : t('admin.content.games.koh.sync_behind')}
+        </Badge>
+        {reported && (
+          <Text size="xs" c="dimmed">
+            {fmtTime(challenge.reporterEligibilityAt)}
+          </Text>
+        )}
+      </Stack>
+    </Tooltip>
+  )
+}
 
 const GameKoH: FC = () => {
   const { id } = useParams()
@@ -175,6 +211,7 @@ const GameKoH: FC = () => {
                 <Table.Th>{t('admin.content.games.koh.hill')}</Table.Th>
                 <Table.Th>{t('admin.content.games.koh.config')}</Table.Th>
                 <Table.Th>{t('admin.content.games.koh.health')}</Table.Th>
+                <Table.Th>{t('admin.content.games.koh.sync')}</Table.Th>
                 <Table.Th>{t('admin.content.games.koh.last_report')}</Table.Th>
                 <Table.Th w={120}>{t('admin.content.games.koh.restart')}</Table.Th>
                 <Table.Th w={120}>{t('admin.content.games.koh.reset')}</Table.Th>
@@ -202,6 +239,9 @@ const GameKoH: FC = () => {
                     <Badge size="sm" color={healthColor(challenge.healthStatus)} variant="light">
                       {challenge.healthStatus}
                     </Badge>
+                  </Table.Td>
+                  <Table.Td>
+                    <SyncStatus challenge={challenge} />
                   </Table.Td>
                   <Table.Td>
                     {challenge.lastReportAt ? (

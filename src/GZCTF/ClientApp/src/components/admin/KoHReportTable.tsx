@@ -1,4 +1,4 @@
-import { Badge, Group, ScrollArea, Stack, Table, Text } from '@mantine/core'
+import { Badge, Group, ScrollArea, Stack, Table, Text, Tooltip } from '@mantine/core'
 import dayjs from 'dayjs'
 import { FC, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -89,13 +89,24 @@ export const KoHReportTable: FC<KoHReportTableProps> = ({ units, emptyText, heig
               </Table.Thead>
               <Table.Tbody>
                 {selected.results.map((result) => (
-                  <Table.Tr key={result.participationId}>
+                  <Table.Tr key={result.participationId} opacity={result.ignored ? 0.5 : undefined}>
                     <Table.Td ff="monospace">{result.participationId}</Table.Td>
-                    <Table.Td>{result.teamName ?? '-'}</Table.Td>
+                    <Table.Td>
+                      <Group gap="xs" wrap="nowrap">
+                        <Text size="sm">{result.teamName ?? '-'}</Text>
+                        {result.ignored && (
+                          <Tooltip label={t('admin.content.games.koh.ignored_hint')} withArrow>
+                            <Badge size="xs" color="red" variant="light">
+                              {t('admin.content.games.koh.ignored')}
+                            </Badge>
+                          </Tooltip>
+                        )}
+                      </Group>
+                    </Table.Td>
                     <Table.Td ff="monospace">{result.rank ?? '-'}</Table.Td>
                     <Table.Td ff="monospace">{result.score ?? '-'}</Table.Td>
-                    <Table.Td ff="monospace" c="teal">
-                      {fmtPoints(result.points)}
+                    <Table.Td ff="monospace" c={result.ignored ? 'dimmed' : 'teal'}>
+                      {result.ignored ? '-' : fmtPoints(result.points)}
                     </Table.Td>
                   </Table.Tr>
                 ))}

@@ -20,6 +20,41 @@ public enum KoHScoringUpdateStatus
 
 public sealed record KoHScoringUpdateResult(KoHGameState? State, KoHScoringUpdateStatus Status);
 
+/// <summary>
+/// Teams that may take part in one reporter session right now.
+/// </summary>
+public sealed record KoHEligibilitySnapshot(
+    Guid SessionId,
+    int GameId,
+    int ChallengeId,
+    string Version,
+    IReadOnlyList<int> ParticipationIds);
+
+public enum KoHProxyDecision
+{
+    /// <summary>
+    /// The container is not a KoH container; the regular proxy rules apply.
+    /// </summary>
+    NotKoH,
+    Allowed,
+    Denied
+}
+
+/// <summary>
+/// Result of authorizing a proxied connection to a KoH container.
+/// </summary>
+public sealed record KoHProxyAccess(
+    KoHProxyDecision Decision,
+    bool IsTest,
+    Guid SessionId,
+    int GameId,
+    int ChallengeId,
+    int ParticipationId)
+{
+    public static readonly KoHProxyAccess NotKoH = new(KoHProxyDecision.NotKoH, false, Guid.Empty, 0, 0, 0);
+    public static readonly KoHProxyAccess Denied = new(KoHProxyDecision.Denied, false, Guid.Empty, 0, 0, 0);
+}
+
 public interface IKoHGameService
 {
     /// <summary>
@@ -33,6 +68,30 @@ public interface IKoHGameService
     /// </summary>
     Task<KoHGameServiceResult<KoHGameReportResponse>> ReportAsync(string? authorization, string roundId,
         KoHGameReportRequest request, CancellationToken token = default);
+
+    /// <summary>
+    /// Authenticates a reporter and returns the teams it may currently admit.
+    /// Null when the reporter token is no longer valid.
+    /// </summary>
+    Task<KoHEligibilitySnapshot?> GetEligibilitySnapshotAsync(string? authorization,
+        CancellationToken token = default);
+
+    /// <summary>
+    /// Decides whether a team token may open a proxied connection to a container.
+    /// </summary>
+    Task<KoHProxyAccess> AuthorizeProxyAsync(Guid containerId, string? teamToken,
+        CancellationToken token = default);
+
+    /// <summary>
+    /// Re-checks an allowed proxied connection (team still eligible, challenge
+    /// still enabled, test session still open).
+    /// </summary>
+    Task<bool> IsProxyAccessValidAsync(KoHProxyAccess access, CancellationToken token = default);
+
+    /// <summary>
+    /// Whether a container is the live container of a KoH challenge.
+    /// </summary>
+    Task<bool> IsLiveKoHContainerAsync(Guid containerId, CancellationToken token = default);
 
     /// <summary>
     /// Gets or lazily creates the state of a KoH Game challenge.

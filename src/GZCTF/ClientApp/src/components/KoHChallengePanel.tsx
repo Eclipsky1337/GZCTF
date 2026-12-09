@@ -24,6 +24,7 @@ export const KoHChallengePanel: FC<KoHChallengePanelProps> = ({ koH, gameTitle }
       <InstanceEntry
         label={`${gameTitle ?? ''} KoH`}
         context={{ instanceEntry: koH.entry ?? undefined }}
+        proxyToken={koH.teamToken}
         hideActions
       />
 

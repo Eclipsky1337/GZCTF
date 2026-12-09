@@ -31,6 +31,8 @@ interface InstanceEntryProps {
   context: ClientFlagContext
   disabled?: boolean
   hideActions?: boolean
+  /** Team token appended to the proxy URL (shared KoH containers) */
+  proxyToken?: string
   onCreate?: () => void
   onExtend?: () => void
   onDestroy?: () => void
@@ -81,7 +83,7 @@ const Countdown: FC<CountdownProps> = (props) => {
 }
 
 export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
-  const { test: isPreview, label, context, disabled, hideActions, onCreate, onDestroy } = props
+  const { test: isPreview, label, context, disabled, hideActions, proxyToken, onCreate, onDestroy } = props
   const { wsrx, wsrxState, wsrxOptions } = useWsrx()
 
   const { config } = useConfig()
@@ -96,7 +98,7 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
     config.portMapping === ContainerPortMappingType.PlatformProxy &&
     instanceEntry.length === 36 &&
     !instanceEntry.includes(':')
-  const originalEntry = isPlatformProxy ? getProxyEntry(instanceEntry, isPreview) : instanceEntry
+  const originalEntry = isPlatformProxy ? getProxyEntry(instanceEntry, isPreview, proxyToken) : instanceEntry
 
   const [canExtend, setCanExtend] = useDebouncedState(false, 500)
 

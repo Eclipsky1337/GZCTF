@@ -28,6 +28,13 @@ public class KoHGameReportRequest : IValidatableObject
     [Required]
     public List<KoHGameReportItem>? Results { get; set; }
 
+    /// <summary>
+    /// Optional: the <c>version</c> of the last eligibility event the backend applied.
+    /// Only used to show admins whether the game has caught up with a ban.
+    /// </summary>
+    [MaxLength(64)]
+    public string? EligibilityVersion { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Results is { Count: > Limits.MaxKoHReportResults })

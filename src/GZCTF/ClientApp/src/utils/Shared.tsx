@@ -576,10 +576,12 @@ export const TaskStatusColorMap = new Map<TaskStatus | null, string>([
   [null, 'gray'],
 ])
 
-export const getProxyUrl = (guid: string, isPreview: boolean = false) => {
+export const getProxyUrl = (guid: string, isPreview: boolean = false, teamToken?: string) => {
   const protocol = window.location.protocol.replace('http', 'ws')
   const api = isPreview ? 'api/proxy/noinst' : 'api/proxy'
-  return `${protocol}//${window.location.host}/${api}/${guid}`
+  // Shared KoH containers need the team token: their GUID is visible to every team
+  const query = teamToken ? `?token=${encodeURIComponent(teamToken)}` : ''
+  return `${protocol}//${window.location.host}/${api}/${guid}${query}`
 }
 
 export const HunamizeSize = (size: number) => {

@@ -114,6 +114,7 @@ export interface KoHAdminResultItem {
   rank?: number | null
   score?: number | null
   points: number
+  ignored: boolean
 }
 
 export interface KoHAdminUnitModel {
@@ -152,6 +153,11 @@ export interface KoHAdminChallengeModel {
   rankLimit?: number | null
   configVersion: number
   reporterUpdatedAt?: number | null
+  eligibleCount: number
+  eligibilityVersion: string
+  eventSubscribers: number
+  reporterEligibilityVersion?: string | null
+  reporterEligibilityAt?: number | null
   canRestart: boolean
   canReset: boolean
   resourcesDeletedAt?: number | null

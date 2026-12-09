@@ -382,7 +382,16 @@
         },
         "report_detail": "Report details",
         "no_reports": "No reports yet",
-        "score_curve_rank_only": "Score curve is only available in Rank mode"
+        "score_curve_rank_only": "Score curve is only available in Rank mode",
+        "sync": "Backend sync",
+        "sync_listening": "Listening ({{count}})",
+        "sync_not_listening": "Not listening",
+        "sync_in_sync": "In sync",
+        "sync_behind": "Behind",
+        "sync_unreported": "No version reported",
+        "sync_hint": "Eligible teams: {{count}}. The backend gets bans from /api/koh/events and reports the version it applied; scores are always filtered by the platform.",
+        "ignored": "Ignored",
+        "ignored_hint": "This team is not eligible now, so the result is not counted"
       }
     },
     "instances": {

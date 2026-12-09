@@ -2,6 +2,7 @@
 using GZCTF.Models.Request.Game;
 using GZCTF.Models.Request.Info;
 using GZCTF.Repositories.Interface;
+using GZCTF.Services.KoH;
 using Microsoft.EntityFrameworkCore;
 
 namespace GZCTF.Repositories;
@@ -9,6 +10,7 @@ namespace GZCTF.Repositories;
 public class ParticipationRepository(
     IBlobRepository blobRepository,
     IDivisionRepository divisionRepository,
+    KoHEligibilityNotifier kohNotifier,
     AppDbContext context) : RepositoryBase(context), IParticipationRepository
 {
     public async Task<bool> EnsureInstances(Participation part, Game game, CancellationToken token = default)
@@ -120,6 +122,10 @@ public class ParticipationRepository(
         }
 
         await SaveAsync(token);
+
+        // A ban, suspension or (re)acceptance changes who may play KoH challenges:
+        // boards refresh, event streams push the new list and proxied connections re-check.
+        await kohNotifier.NotifyChangedAsync(part.GameId);
     }
 
     private async Task UpdateDivision(Participation part, int? divisionId, CancellationToken token = default)
@@ -143,6 +149,7 @@ public class ParticipationRepository(
         }
 
         await SaveAsync(token);
+        await kohNotifier.NotifyChangedAsync(part.GameId);
     }
 
     public Task<Participation[]> GetParticipationsByIds(IEnumerable<int> ids, CancellationToken token = default) =>
@@ -165,7 +172,10 @@ public class ParticipationRepository(
 
         Context.Remove(part);
         if (save)
+        {
             await SaveAsync(token);
+            await kohNotifier.NotifyChangedAsync(part.GameId);
+        }
     }
 
     public Task DeleteParticipationWriteUp(Participation part, CancellationToken token = default)

@@ -18,6 +18,8 @@ public sealed class KoHAdminService(
     IContainerManager containerManager,
     IKoHGameRuntime runtime,
     KoHScoreboardService scoreboardService,
+    KoHEligibilityService eligibility,
+    KoHEligibilityNotifier notifier,
     KoHEngine engine,
     CacheHelper cacheHelper,
     IOptions<KoHGameConfig> options,
@@ -70,10 +72,13 @@ public sealed class KoHAdminService(
         var now = DateTimeOffset.UtcNow;
         var gameEnded = game.EndTimeUtc < now;
 
+        // All participations, so admins can see the names of teams whose results are ignored.
         var participantNames = await db.Participations.AsNoTracking()
-            .Where(p => p.GameId == game.Id && p.Status == ParticipationStatus.Accepted)
+            .Where(p => p.GameId == game.Id)
             .Select(p => new { p.Id, TeamName = p.Team.Name })
             .ToDictionaryAsync(p => p.Id, p => p.TeamName, token);
+
+        var eligible = await eligibility.GetEligibleAsync(game.Id, challengeIds, token);
 
         return new()
         {
@@ -81,7 +86,8 @@ public sealed class KoHAdminService(
             CanCleanupResources = gameEnded && challenges.Any(c => c.KoHState is { ResourcesDeletedAt: null }),
             Challenges = challenges
                 .Select(challenge =>
-                    BuildChallenge(challenge, reports, sessions, participantNames, game.EndTimeUtc, now))
+                    BuildChallenge(challenge, reports, sessions, participantNames,
+                        eligible.GetValueOrDefault(challenge.Id) ?? [], game.EndTimeUtc, now))
                 .ToList(),
             Teams = board.Teams,
             Divisions = board.Divisions
@@ -340,7 +346,7 @@ public sealed class KoHAdminService(
 
     private KoHAdminChallengeModel BuildChallenge(GameChallenge challenge, IReadOnlyList<ReportRow> reports,
         IReadOnlyList<KoHTestSession> sessions, IReadOnlyDictionary<int, string> participantNames,
-        DateTimeOffset gameEnd, DateTimeOffset now)
+        HashSet<int> eligible, DateTimeOffset gameEnd, DateTimeOffset now)
     {
         var state = challenge.KoHState;
         var resultType = state?.ResultType ?? KoHResultType.Rank;
@@ -351,6 +357,7 @@ public sealed class KoHAdminService(
         var rankLimit = state?.RankLimit;
         var cutoff = challenge.DeadlineUtc is { } deadline && deadline < gameEnd ? deadline : gameEnd;
         var health = state?.Container is null ? null : engine.GetHealth(state.Id);
+        var reporterSync = state is null ? null : notifier.GetReporterSync(state.Id);
 
         var challengeReports = reports
             .Where(r => r.ChallengeId == challenge.Id && !r.IsTest)
@@ -361,22 +368,32 @@ public sealed class KoHAdminService(
             .GroupBy(r => r.UnitId)
             .ToDictionary(g => g.Key, g => g.Max(r => r.Revision));
 
-        var units = challengeReports.Take(200).Select(report => new KoHAdminUnitModel
+        var units = challengeReports.Take(200).Select(report =>
         {
-            UnitId = report.UnitId,
-            RoundId = report.RoundId,
-            Sequence = report.UnitSequence,
-            Revision = report.Revision,
-            Effective = effective.GetValueOrDefault(report.UnitId) == report.Revision,
-            AcceptedAt = report.AcceptedAt,
-            Results = KoHReportReader.Deserialize(report.RawResultsJson).Select(raw => new KoHAdminResultItem
+            var raws = KoHReportReader.Deserialize(report.RawResultsJson);
+            var counted = KoHEligibility.Filter(raws, eligible, resultType)
+                .ToDictionary(r => r.ParticipationId);
+
+            return new KoHAdminUnitModel
             {
-                ParticipationId = raw.ParticipationId,
-                TeamName = participantNames.GetValueOrDefault(raw.ParticipationId),
-                Rank = raw.Rank,
-                Score = raw.Score,
-                Points = PointsFor(raw, resultType, high, low, decay, rankLimit)
-            }).ToList()
+                UnitId = report.UnitId,
+                RoundId = report.RoundId,
+                Sequence = report.UnitSequence,
+                Revision = report.Revision,
+                Effective = effective.GetValueOrDefault(report.UnitId) == report.Revision,
+                AcceptedAt = report.AcceptedAt,
+                Results = raws.Select(raw => new KoHAdminResultItem
+                {
+                    ParticipationId = raw.ParticipationId,
+                    TeamName = participantNames.GetValueOrDefault(raw.ParticipationId),
+                    Rank = raw.Rank,
+                    Score = raw.Score,
+                    Ignored = !counted.ContainsKey(raw.ParticipationId),
+                    Points = counted.TryGetValue(raw.ParticipationId, out var result)
+                        ? PointsFor(result, resultType, high, low, decay, rankLimit)
+                        : 0m
+                }).ToList()
+            };
         }).ToList();
 
         var session = sessions.FirstOrDefault(s => s.ChallengeId == challenge.Id);
@@ -424,6 +441,11 @@ public sealed class KoHAdminService(
             RankLimit = rankLimit,
             ConfigVersion = state?.ConfigVersion ?? 1,
             ReporterUpdatedAt = state?.ReporterUpdatedAt,
+            EligibleCount = eligible.Count,
+            EligibilityVersion = KoHEligibility.ComputeVersion(eligible),
+            EventSubscribers = state is null ? 0 : notifier.GetSubscriberCount(state.Id),
+            ReporterEligibilityVersion = reporterSync?.Version,
+            ReporterEligibilityAt = reporterSync?.ReportedAt,
             CanRestart = challenge.IsEnabled && now < cutoff,
             CanReset = !challenge.IsEnabled || gameEnd < now,
             ResourcesDeletedAt = state?.ResourcesDeletedAt,

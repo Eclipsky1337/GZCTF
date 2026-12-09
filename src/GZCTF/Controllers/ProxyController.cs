@@ -8,6 +8,7 @@ using System.Text.Json;
 using GZCTF.Models.Internal;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Cache;
+using GZCTF.Services.KoH;
 using GZCTF.Services.Traffic;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Distributed;
@@ -27,10 +28,18 @@ public class ProxyController(
     IOptions<ContainerProvider> provider,
     IContainerRepository containerRepository,
     TrafficRecorderRegistry trafficRegistry,
+    IKoHGameService kohGameService,
+    KoHEligibilityNotifier kohNotifier,
+    KoHProxyConnectionTracker kohConnections,
     IStringLocalizer<Program> localizer) : ControllerBase
 {
     private const int BufferSize = 16384;
     private const uint ConnectionLimit = 32;
+
+    /// <summary>
+    /// How often an open KoH connection re-checks its team when nothing signals a change.
+    /// </summary>
+    private static readonly TimeSpan KoHRecheckInterval = TimeSpan.FromSeconds(60);
 
     private static readonly JsonSerializerOptions JsonOptions =
         new()
@@ -55,14 +64,17 @@ public class ProxyController(
     /// Proxy TCP over websocket
     /// </summary>
     /// <param name="id">Container ID</param>
+    /// <param name="teamToken">Team token; required for KoH containers, which every team shares</param>
     /// <param name="token"></param>
     /// <returns></returns>
     [Route("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status418ImATeapot)]
-    public async Task<IActionResult> ProxyForInstance(Guid id, CancellationToken token = default)
+    public async Task<IActionResult> ProxyForInstance(Guid id, [FromQuery(Name = "token")] string? teamToken,
+        CancellationToken token = default)
     {
         if (!_enablePlatformProxy)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Proxy_TcpDisabled)]));
@@ -73,6 +85,19 @@ public class ProxyController(
 
         if (!HttpContext.WebSockets.IsWebSocketRequest)
             return NoContent();
+
+        // A KoH container is shared by every team, so its GUID is not a secret: the
+        // connection must carry a team token, and the team must still be eligible.
+        var koh = await kohGameService.AuthorizeProxyAsync(id, teamToken, token);
+        switch (koh.Decision)
+        {
+            case KoHProxyDecision.Denied:
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    new RequestResponse(localizer[nameof(Resources.Program.KoHGame_TeamNotEligible)],
+                        StatusCodes.Status403Forbidden));
+            case KoHProxyDecision.Allowed:
+                return await ProxyForKoH(id, koh, token);
+        }
 
         var key = CacheKey.ConnectionCount(id);
 
@@ -143,7 +168,10 @@ public class ProxyController(
 
         var container = await containerRepository.GetContainerById(id, token);
 
-        if (container is null || container.GameInstanceId is not null || !container.IsProxy)
+        // Live KoH containers have no GameInstance either, but are only reachable
+        // with a team token through ProxyForInstance.
+        if (container is null || container.GameInstanceId is not null || !container.IsProxy ||
+            await kohGameService.IsLiveKoHContainerAsync(id, token))
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Container_NotFound)],
                 StatusCodes.Status404NotFound));
 
@@ -161,8 +189,96 @@ public class ProxyController(
         return await DoContainerProxy(id, client, target, null, client.Port, token);
     }
 
+    private async Task<IActionResult> ProxyForKoH(Guid id, KoHProxyAccess access, CancellationToken token)
+    {
+        using var lease = kohConnections.TryAcquire(id, access.ParticipationId);
+        if (lease is null)
+            return BadRequest(
+                new RequestResponse(localizer[nameof(Resources.Program.Container_ConnectionLimitExceeded)]));
+
+        var container = await containerRepository.GetContainerById(id, token);
+
+        if (container is null || !container.IsProxy)
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Container_NotFound)],
+                StatusCodes.Status404NotFound));
+
+        var ipAddress = (await Dns.GetHostAddressesAsync(container.IP, token)).FirstOrDefault();
+
+        if (ipAddress is null)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Container_AddressResolveFailed)]));
+
+        TrafficWriter? writer = null;
+        if (_enableTrafficCapture && container.EnableTrafficCapture && !access.IsTest)
+        {
+            writer = trafficRegistry.AcquireWriter(new TrafficRecorderDescriptor(
+                ContainerId: id,
+                ChallengeId: access.ChallengeId,
+                ParticipationId: access.ParticipationId,
+                Metadata: container.GenerateMetadata(JsonOptions),
+                ConnectionId: HttpContext.Connection.Id,
+                RemoteIpAddress: HttpContext.Connection.RemoteIpAddress));
+        }
+
+        var clientIp = HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback;
+        var realRemotePort = HttpContext.Connection.RemotePort;
+
+        IPEndPoint client = new(clientIp, writer?.Sequence ?? realRemotePort);
+        IPEndPoint target = new(ipAddress, container.Port);
+
+        using var connection = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var watcher = WatchKoHAccessAsync(id, access, connection);
+
+        try
+        {
+            return await DoContainerProxy(id, client, target, writer, realRemotePort, connection.Token,
+                countConnection: false);
+        }
+        finally
+        {
+            await connection.CancelAsync();
+            await watcher;
+        }
+    }
+
+    /// <summary>
+    /// Closes the connection as soon as its team stops being eligible: woken by the
+    /// eligibility signal (ban, division change) and, as a fallback, by a timer.
+    /// </summary>
+    private async Task WatchKoHAccessAsync(Guid id, KoHProxyAccess access, CancellationTokenSource connection)
+    {
+        var token = connection.Token;
+
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                // Take the signal before checking, so a change during the check is not lost.
+                var change = kohNotifier.NextChange(access.GameId);
+
+                if (!await kohGameService.IsProxyAccessValidAsync(access, token))
+                {
+                    logger.SystemLog(
+                        $"[{id.ToString("N")[..12]}] KoH connection of participation {access.ParticipationId} closed: no longer eligible",
+                        TaskStatus.Denied, LogLevel.Information);
+                    await connection.CancelAsync();
+                    return;
+                }
+
+                await KoHEligibilityNotifier.WaitAsync(change, KoHRecheckInterval, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // connection closed
+        }
+        catch (Exception e)
+        {
+            logger.LogErrorMessage(e, "KoH connection re-check failed");
+        }
+    }
+
     private async Task<IActionResult> DoContainerProxy(Guid id, IPEndPoint client, IPEndPoint target,
-        TrafficWriter? writer, int realClientPort, CancellationToken token = default)
+        TrafficWriter? writer, int realClientPort, CancellationToken token = default, bool countConnection = true)
     {
         using var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
 
@@ -211,7 +327,8 @@ public class ProxyController(
             else
                 writer?.Dispose();
 
-            await DecreaseConnectionCount(CacheKey.ConnectionCount(id));
+            if (countConnection)
+                await DecreaseConnectionCount(CacheKey.ConnectionCount(id));
         }
 
         return new EmptyResult();
