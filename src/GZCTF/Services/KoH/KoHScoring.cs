@@ -25,8 +25,17 @@ public static partial class KoHScoring
         decay is >= 0 and <= 1 && (rankLimit is null or > 0) &&
         HasValidPrecision(high) && HasValidPrecision(low) && HasValidPrecision(decay);
 
+    public static bool IsValidNormalizationTarget(decimal target) =>
+        target > 0 && target <= MaxAbsolutePoints && HasValidPrecision(target);
+
     public static decimal Normalize(decimal value) =>
         value == 0 ? 0.0000m : decimal.Round(value, Precision, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Normalized points are displayed as whole points.
+    /// </summary>
+    public static decimal RoundNormalized(decimal value) =>
+        decimal.Round(value, 0, MidpointRounding.AwayFromZero);
 
     /// <summary>
     /// Rank awards are always whole points; fractional results are rounded half away from zero.

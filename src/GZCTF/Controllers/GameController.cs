@@ -803,13 +803,6 @@ public class GameController(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_Ended)], ErrorCodes.GameEnded));
 
         var scoreboard = await gameRepository.TryGetScoreboard(id, token);
-        string eTag;
-        if (scoreboard is not null)
-        {
-            eTag = GameETag(id, scoreboard.UpdateTimeUtc);
-            if (ContextHelper.IsNotModified(Request, Response, eTag, scoreboard.UpdateTimeUtc, true))
-                return StatusCode(StatusCodes.Status304NotModified);
-        }
 
         var context = await GetContextInfo(id, token: token);
 
@@ -817,9 +810,30 @@ public class GameController(
             return context.Result;
 
         scoreboard ??= await gameRepository.GetScoreboard(context.Game!, token);
+
+        var koHChallenges = await challengeRepository.GetChallenges(id, token);
+        var enabledKoHChallenges = koHChallenges
+            .Where(c => c.IsEnabled && c.Type.IsKingOfTheHill())
+            .OrderBy(c => c.Category)
+            .ThenBy(c => c.Title)
+            .ToList();
+
+        var koHBoard = enabledKoHChallenges.Count == 0
+            ? null
+            : await kohScoreboardService.GetScoreboardAsync(context.Game!, token);
+        var koHTeam = koHBoard?.Teams
+            .FirstOrDefault(t => t.TeamId == context.Participation!.TeamId);
+
         var lastModified = scoreboard.UpdateTimeUtc;
-        eTag = GameETag(context.Game!.Id, lastModified);
-        ContextHelper.SetCacheHeaders(Response, eTag, lastModified, true);
+        if (koHBoard is not null && koHBoard.UpdateTimeUtc > lastModified)
+            lastModified = koHBoard.UpdateTimeUtc;
+
+        var eTag = koHBoard is null
+            ? GameETag(context.Game!.Id, lastModified)
+            : $"\"{context.Game!.Id}-{lastModified.ToUnixTimeSeconds():X}-{koHBoard.Version}\"";
+
+        if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified, true))
+            return StatusCode(StatusCodes.Status304NotModified);
 
         var challenges = scoreboard.Challenges;
         if (context.Participation!.DivisionId is { } divId &&
@@ -829,18 +843,17 @@ public class GameController(
             challenges = FilterChallengesByPermission(scoreboard.Challenges, division);
         }
 
-        var koHChallenges = await challengeRepository.GetChallenges(id, token);
         var koHInfos = new List<ChallengeInfo>();
 
-        foreach (var challenge in koHChallenges
-                     .Where(c => c.IsEnabled && c.Type.IsKingOfTheHill())
-                     .OrderBy(c => c.Category)
-                     .ThenBy(c => c.Title))
+        foreach (var challenge in enabledKoHChallenges)
         {
             if (context.Participation!.DivisionId is { } koHDivisionId &&
                 !(await divisionRepository.GetPermission(koHDivisionId, challenge.Id, token))
                 .HasFlag(GamePermission.ViewChallenge))
                 continue;
+
+            var points = koHTeam?.Challenges
+                .FirstOrDefault(c => c.ChallengeId == challenge.Id)?.Points ?? 0m;
 
             koHInfos.Add(new ChallengeInfo
             {
@@ -848,7 +861,8 @@ public class GameController(
                 Title = challenge.Title,
                 Category = challenge.Category,
                 Type = challenge.Type,
-                Score = 0,
+                // The card shows the team's own (normalized) points, like a normal challenge score.
+                Score = (int)Math.Round(points, MidpointRounding.AwayFromZero),
                 SolvedCount = 0,
                 DeadlineUtc = challenge.DeadlineUtc,
                 DisableBloodBonus = true

@@ -132,6 +132,10 @@ public class ChallengeEditDetailModel
 
     public int? KoHRankLimit { get; set; }
 
+    public bool KoHNormalize { get; set; }
+
+    public decimal KoHNormalizeTarget { get; set; } = 100m;
+
     /// <summary>
     /// Whether to record traffic
     /// </summary>
@@ -196,6 +200,8 @@ public class ChallengeEditDetailModel
             KoHLowPoints = chal.KoHState?.LowPoints ?? 0m,
             KoHDecay = chal.KoHState?.Decay ?? 0.8m,
             KoHRankLimit = chal.KoHState?.RankLimit,
+            KoHNormalize = chal.KoHState?.Normalize ?? false,
+            KoHNormalizeTarget = chal.KoHState?.NormalizeTarget ?? 100m,
             EnableTrafficCapture = chal.EnableTrafficCapture,
             DisableBloodBonus = chal.DisableBloodBonus,
             OriginalScore = chal.OriginalScore,

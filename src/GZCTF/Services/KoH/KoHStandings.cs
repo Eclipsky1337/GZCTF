@@ -11,7 +11,9 @@ public sealed record KoHChallengeConfig(
     decimal HighPoints,
     decimal LowPoints,
     decimal Decay,
-    int? RankLimit);
+    int? RankLimit,
+    bool Normalize = false,
+    decimal NormalizeTarget = 100m);
 
 /// <summary>
 /// One accepted report in a challenge's history.
@@ -37,7 +39,13 @@ public sealed record KoHChallengeStanding(
     int ChallengeId,
     IReadOnlyDictionary<int, decimal> Totals,
     IReadOnlyDictionary<int, decimal> LastDeltas,
-    DateTimeOffset? LastReportAt);
+    DateTimeOffset? LastReportAt)
+{
+    /// <summary>
+    /// Factor applied to the raw points (1 when normalization is disabled)
+    /// </summary>
+    public decimal NormalizationFactor { get; init; } = 1m;
+}
 
 /// <summary>
 /// Pure aggregation of raw reports into totals, last-unit deltas and timelines.
@@ -45,6 +53,42 @@ public sealed record KoHChallengeStanding(
 public static class KoHStandings
 {
     public static KoHChallengeStanding Calculate(KoHChallengeHistory history)
+    {
+        var raw = CalculateRaw(history);
+        var factor = GetNormalizationFactor(history.Config, raw.Totals);
+
+        return factor == 1m
+            ? raw
+            : raw with
+            {
+                Totals = ScaleValues(raw.Totals, factor),
+                LastDeltas = ScaleValues(raw.LastDeltas, factor),
+                NormalizationFactor = factor
+            };
+    }
+
+    /// <summary>
+    /// Factor that maps the highest raw total to <see cref="KoHChallengeConfig.NormalizeTarget"/>.
+    /// Returns 1 when normalization is disabled or there is no data; returns 0 when no
+    /// positive score exists (normalization would invert negative values).
+    /// </summary>
+    public static decimal GetNormalizationFactor(KoHChallengeConfig config,
+        IReadOnlyDictionary<int, decimal> totals)
+    {
+        if (!config.Normalize || totals.Count == 0)
+            return 1m;
+
+        var max = totals.Values.Max();
+        return max > 0 ? config.NormalizeTarget / max : 0m;
+    }
+
+    /// <summary>
+    /// Convenience overload used by the admin view to scale per-result points.
+    /// </summary>
+    public static decimal GetNormalizationFactor(KoHChallengeHistory history) =>
+        GetNormalizationFactor(history.Config, CalculateRaw(history).Totals);
+
+    private static KoHChallengeStanding CalculateRaw(KoHChallengeHistory history)
     {
         if (history.Reports.Count == 0)
             return new(history.ChallengeId, Empty, Empty, null);
@@ -100,6 +144,12 @@ public static class KoHStandings
         return new(history.ChallengeId, ToReadOnly(totals), lastDeltas, lastReportAt);
     }
 
+    private static IReadOnlyDictionary<int, decimal> ScaleValues(
+        IReadOnlyDictionary<int, decimal> values, decimal factor) =>
+        values.Count == 0
+            ? values
+            : values.ToDictionary(kv => kv.Key, kv => KoHScoring.RoundNormalized(kv.Value * factor));
+
     /// <summary>
     /// Builds cumulative per-team timelines across challenges.
     /// A RoundSum revision replaces its unit; a Snapshot revision replaces the whole snapshot.
@@ -116,8 +166,15 @@ public static class KoHStandings
         if (events.Count == 0)
             return new Dictionary<int, IReadOnlyList<KoHScorePoint>>();
 
+        // Normalization uses the final raw totals, so every point in the timeline is
+        // scaled by the same factor as the corresponding scoreboard value.
+        var factors = histories.ToDictionary(
+            h => h.ChallengeId,
+            h => GetNormalizationFactor(h.Config, CalculateRaw(h).Totals));
+
         var roundSumUnits = new Dictionary<int, Dictionary<int, Dictionary<int, decimal>>>();
         var snapshots = new Dictionary<int, Dictionary<int, decimal>>();
+        var challengeTotals = new Dictionary<int, Dictionary<int, decimal>>();
         var totals = new Dictionary<int, decimal>();
         var lastEmitted = new Dictionary<int, decimal>();
         var timelines = new Dictionary<int, List<KoHScorePoint>>();
@@ -126,6 +183,10 @@ public static class KoHStandings
         {
             var config = history.Config;
             var points = Score(config, report.Results);
+
+            var factor = factors[history.ChallengeId];
+            if (factor != 1m)
+                points = points.ToDictionary(kv => kv.Key, kv => kv.Value * factor);
 
             // Only the contribution of this challenge changes; apply the delta to the
             // running totals instead of recomputing every unit for every event.
@@ -147,23 +208,41 @@ public static class KoHStandings
                 units[report.UnitSequence] = points;
             }
 
+            if (!challengeTotals.TryGetValue(history.ChallengeId, out var challengeTotal))
+            {
+                challengeTotal = [];
+                challengeTotals[history.ChallengeId] = challengeTotal;
+            }
+
             foreach (var participationId in previous.Keys.Union(points.Keys))
             {
-                var total = totals.GetValueOrDefault(participationId)
+                var before = challengeTotal.GetValueOrDefault(participationId);
+                var after = before
                             + points.GetValueOrDefault(participationId)
                             - previous.GetValueOrDefault(participationId);
+                challengeTotal[participationId] = after;
+
+                // A normalized challenge contributes whole points to the total, matching
+                // the per-challenge values returned by Calculate.
+                var total = totals.GetValueOrDefault(participationId)
+                            + Contribution(config, after)
+                            - Contribution(config, before);
                 totals[participationId] = total;
 
-                if (lastEmitted.TryGetValue(participationId, out var last) && last == total)
+                var rounded = KoHScoring.Normalize(total);
+                if (lastEmitted.TryGetValue(participationId, out var last) && last == rounded)
                     continue;
 
-                lastEmitted[participationId] = total;
-                Emit(timelines, participationId, report.AcceptedAt, total);
+                lastEmitted[participationId] = rounded;
+                Emit(timelines, participationId, report.AcceptedAt, rounded);
             }
         }
 
         return timelines.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<KoHScorePoint>)kv.Value);
     }
+
+    private static decimal Contribution(KoHChallengeConfig config, decimal value) =>
+        config.Normalize ? KoHScoring.RoundNormalized(value) : value;
 
     private static void Emit(Dictionary<int, List<KoHScorePoint>> timelines, int participationId,
         DateTimeOffset time, decimal score)

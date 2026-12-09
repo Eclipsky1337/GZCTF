@@ -255,6 +255,11 @@ public class KoHSection
 
     [Range(0, int.MaxValue, ErrorMessage = "Rank limit must be non-negative")]
     public int? RankLimit { get; set; }
+
+    public bool Normalize { get; set; }
+
+    [Range(typeof(decimal), "0.0001", "1000000000", ErrorMessage = "Normalize target must be positive")]
+    public decimal NormalizeTarget { get; set; } = 100m;
 }
 
 public class ContainerSection

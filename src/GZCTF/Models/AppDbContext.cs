@@ -472,6 +472,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(e => e.HighPoints).HasPrecision(18, 4);
             entity.Property(e => e.LowPoints).HasPrecision(18, 4);
             entity.Property(e => e.Decay).HasPrecision(18, 4);
+            entity.Property(e => e.NormalizeTarget).HasPrecision(18, 4);
 
             entity.HasOne(e => e.Challenge)
                 .WithOne(e => e.KoHState)

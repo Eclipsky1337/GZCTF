@@ -132,6 +132,106 @@ public class KoHStandingsTests
         Assert.Empty(standing.Totals);
         Assert.Empty(standing.LastDeltas);
         Assert.Null(standing.LastReportAt);
+        Assert.Equal(1m, standing.NormalizationFactor);
+    }
+
+    [Fact]
+    public void Normalize_RoundSumMapsTopTotalToTargetAndScalesDeltas()
+    {
+        var config = new KoHChallengeConfig(KoHResultType.Score, KoHSettlement.RoundSum,
+            100m, 0m, 0.8m, null, Normalize: true, NormalizeTarget: 100m);
+        var history = new KoHChallengeHistory(1, config, [
+            ScoreReport(1, 1, 1, 1, (1, 10m), (2, 5m)),
+            ScoreReport(2, 2, 1, 2, (1, 5m), (2, 5m))
+        ]);
+
+        var standing = KoHStandings.Calculate(history);
+
+        Assert.Equal(100m, standing.Totals[1]);
+        Assert.Equal(67m, standing.Totals[2]);
+        Assert.Equal(33m, standing.LastDeltas[1]);
+        Assert.Equal(33m, standing.LastDeltas[2]);
+        Assert.Equal(100m / 15m, standing.NormalizationFactor);
+    }
+
+    [Fact]
+    public void Normalize_SnapshotMapsTopToTargetAndScalesDelta()
+    {
+        var config = new KoHChallengeConfig(KoHResultType.Score, KoHSettlement.Snapshot,
+            100m, 0m, 0.8m, null, Normalize: true, NormalizeTarget: 100m);
+        var history = new KoHChallengeHistory(1, config, [
+            ScoreReport(1, 1, 1, 1, (1, 10m), (2, 5m)),
+            ScoreReport(2, 1, 2, 2, (1, 20m), (2, 5m))
+        ]);
+
+        var standing = KoHStandings.Calculate(history);
+
+        Assert.Equal(100m, standing.Totals[1]);
+        Assert.Equal(25m, standing.Totals[2]);
+        Assert.Equal(50m, standing.LastDeltas[1]);
+        Assert.Equal(0m, standing.LastDeltas[2]);
+    }
+
+    [Fact]
+    public void Normalize_TimelineUsesTheFinalFactor()
+    {
+        var config = new KoHChallengeConfig(KoHResultType.Score, KoHSettlement.RoundSum,
+            100m, 0m, 0.8m, null, Normalize: true, NormalizeTarget: 100m);
+        var history = new KoHChallengeHistory(1, config, [
+            ScoreReport(1, 1, 1, 1, (1, 10m), (2, 5m)),
+            ScoreReport(2, 2, 1, 2, (1, 5m), (2, 5m))
+        ]);
+
+        var timelines = KoHStandings.BuildTimeline([history]);
+
+        AssertTimeline(timelines[1], (1, 67m), (2, 100m));
+        AssertTimeline(timelines[2], (1, 33m), (2, 67m));
+    }
+
+    [Fact]
+    public void Normalize_EachChallengeUsesItsOwnTarget()
+    {
+        var first = new KoHChallengeHistory(1,
+            new KoHChallengeConfig(KoHResultType.Score, KoHSettlement.Snapshot,
+                100m, 0m, 0.8m, null, Normalize: true, NormalizeTarget: 100m),
+            [ScoreReport(1, 1, 1, 1, (1, 10m), (2, 5m))]);
+        var second = new KoHChallengeHistory(2,
+            new KoHChallengeConfig(KoHResultType.Score, KoHSettlement.Snapshot,
+                100m, 0m, 0.8m, null, Normalize: true, NormalizeTarget: 50m),
+            [ScoreReport(2, 1, 1, 2, (1, 4m), (2, 2m))]);
+
+        var timelines = KoHStandings.BuildTimeline([first, second]);
+
+        AssertTimeline(timelines[1], (1, 100m), (2, 150m));
+        AssertTimeline(timelines[2], (1, 50m), (2, 75m));
+    }
+
+    [Fact]
+    public void Normalize_NonPositiveMaximumProducesZero()
+    {
+        var config = new KoHChallengeConfig(KoHResultType.Score, KoHSettlement.RoundSum,
+            100m, 0m, 0.8m, null, Normalize: true, NormalizeTarget: 100m);
+        var history = new KoHChallengeHistory(1, config, [
+            ScoreReport(1, 1, 1, 1, (1, -5m), (2, -10m))
+        ]);
+
+        var standing = KoHStandings.Calculate(history);
+
+        Assert.Equal(0m, standing.Totals[1]);
+        Assert.Equal(0m, standing.Totals[2]);
+        Assert.Equal(0m, standing.NormalizationFactor);
+    }
+
+    [Fact]
+    public void Normalize_DisabledKeepsRawPoints()
+    {
+        var standing = KoHStandings.Calculate(new KoHChallengeHistory(1, ScoreRoundSum, [
+            ScoreReport(1, 1, 1, 1, (1, 10m), (2, 5m))
+        ]));
+
+        Assert.Equal(10m, standing.Totals[1]);
+        Assert.Equal(5m, standing.Totals[2]);
+        Assert.Equal(1m, standing.NormalizationFactor);
     }
 
     [Fact]

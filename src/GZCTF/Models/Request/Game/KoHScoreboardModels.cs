@@ -40,6 +40,10 @@ public partial class KoHChallengeInfo
     [Required]
     public KoHSettlement Settlement { get; set; }
 
+    public bool Normalize { get; set; }
+
+    public decimal NormalizeTarget { get; set; } = 100m;
+
     public DateTimeOffset? LastReportAt { get; set; }
 
     public string? LastUnit { get; set; }

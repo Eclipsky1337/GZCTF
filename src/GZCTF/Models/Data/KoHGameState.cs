@@ -62,6 +62,18 @@ public class KoHGameState
     public int? RankLimit { get; set; }
 
     /// <summary>
+    /// Whether to normalize the final challenge points so the top team scores NormalizeTarget
+    /// </summary>
+    [Required]
+    public bool Normalize { get; set; }
+
+    /// <summary>
+    /// Target points of the top team when normalization is enabled
+    /// </summary>
+    [Required]
+    public decimal NormalizeTarget { get; set; } = 100m;
+
+    /// <summary>
     /// Incremented whenever the scoring configuration changes
     /// </summary>
     [Required]

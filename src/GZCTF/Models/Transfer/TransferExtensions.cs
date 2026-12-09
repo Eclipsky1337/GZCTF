@@ -117,7 +117,9 @@ public static class TransferExtensions
                     HighPoints = koh.HighPoints,
                     LowPoints = koh.LowPoints,
                     Decay = koh.Decay,
-                    RankLimit = koh.RankLimit
+                    RankLimit = koh.RankLimit,
+                    Normalize = koh.Normalize,
+                    NormalizeTarget = koh.NormalizeTarget
                 };
             }
 

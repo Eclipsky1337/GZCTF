@@ -104,7 +104,7 @@ public interface IKoHGameService
     /// </summary>
     Task<KoHScoringUpdateResult> UpdateScoringAsync(int challengeId, KoHResultType? resultType,
         KoHSettlement? settlement, decimal? highPoints, decimal? lowPoints, decimal? decay,
-        int? rankLimit, CancellationToken token = default);
+        int? rankLimit, bool? normalize, decimal? normalizeTarget, CancellationToken token = default);
 
     /// <summary>
     /// Creates a new reporter token for a live state. Called whenever the live

@@ -1047,6 +1047,9 @@ export interface KoHAdminChallengeModel {
   decay?: number;
   /** @format int32 */
   rankLimit?: number | null;
+  normalize?: boolean;
+  /** @format decimal */
+  normalizeTarget?: number;
   /** @format int32 */
   configVersion?: number;
   /** @format uint64 */
@@ -1345,6 +1348,9 @@ export interface ChallengeEditDetailModel {
   koHDecay?: number;
   /** @format int32 */
   koHRankLimit?: number | null;
+  koHNormalize?: boolean;
+  /** @format decimal */
+  koHNormalizeTarget?: number;
   /** Whether to record traffic */
   enableTrafficCapture?: boolean | null;
   /** Whether to disable blood bonus */
@@ -1558,6 +1564,10 @@ export interface ChallengeUpdateModel {
    * @max 2147483647
    */
   koHRankLimit?: number | null;
+  /** Whether to normalize the final challenge points so the top team scores KoHNormalizeTarget */
+  koHNormalize?: boolean | null;
+  /** @format decimal */
+  koHNormalizeTarget?: number | null;
   hasKoHConfiguration?: boolean;
   /** Is traffic capture enabled (disabled by default) */
   enableTrafficCapture?: boolean | null;
@@ -1985,6 +1995,9 @@ export interface KoHChallengeInfo {
   resultType: KoHResultType;
   /** How KoH Game settlement units are combined */
   settlement: KoHSettlement;
+  normalize: boolean;
+  /** @format decimal */
+  normalizeTarget: number;
   /** @format uint64 */
   lastReportAt?: number | null;
   lastUnit?: string | null;

@@ -259,17 +259,17 @@ public static class CacheKey
     /// <summary>
     /// King of the Hill scoreboard
     /// </summary>
-    public static string KoHScoreboard(int id) => $"_KoHScoreboard_v2_{id}";
+    public static string KoHScoreboard(int id) => $"_KoHScoreboard_v3_{id}";
 
     /// <summary>
     /// King of the Hill timeline
     /// </summary>
-    public static string KoHTimeline(int id) => $"_KoHTimeline_v2_{id}";
+    public static string KoHTimeline(int id) => $"_KoHTimeline_v3_{id}";
 
     /// <summary>
     /// Combined Jeopardy + KoH scoreboard
     /// </summary>
-    public static string TotalScoreboard(int id) => $"_TotalScoreboard_v2_{id}";
+    public static string TotalScoreboard(int id) => $"_TotalScoreboard_v3_{id}";
 
     /// <summary>
     /// Game notice cache

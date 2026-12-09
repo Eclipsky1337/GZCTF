@@ -59,6 +59,8 @@ type KoHFormFields = {
   koHLowPoints?: number
   koHDecay?: number
   koHRankLimit?: number | null
+  koHNormalize?: boolean
+  koHNormalizeTarget?: number
 }
 
 type ChallengeEditWithKoH = ChallengeEditDetailModel & KoHFormFields
@@ -71,6 +73,8 @@ const koHDefaults = (challenge?: ChallengeEditWithKoH): KoHFormFields => ({
   koHLowPoints: challenge?.koHLowPoints ?? 0,
   koHDecay: challenge?.koHDecay ?? 0.8,
   koHRankLimit: challenge?.koHRankLimit ?? null,
+  koHNormalize: challenge?.koHNormalize ?? false,
+  koHNormalizeTarget: challenge?.koHNormalizeTarget ?? 100,
 })
 
 const GameChallengeEdit: FC = () => {
@@ -132,6 +136,8 @@ const GameChallengeEdit: FC = () => {
         koHLowPoints: _koHLowPoints,
         koHDecay: _koHDecay,
         koHRankLimit: _koHRankLimit,
+        koHNormalize: _koHNormalize,
+        koHNormalizeTarget: _koHNormalizeTarget,
         ...base
       } = challenge
 
@@ -509,6 +515,31 @@ const GameChallengeEdit: FC = () => {
                       const number = getInputNumber(value)
                       if (isNaN(number)) return
                       setChallengeInfo({ ...challengeInfo, koHRankLimit: number })
+                    }}
+                  />
+                </Group>
+                <Group grow align="flex-end">
+                  <Switch
+                    label={t('admin.content.games.koh.normalize')}
+                    checked={challengeInfo.koHNormalize ?? false}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      setChallengeInfo({
+                        ...challengeInfo,
+                        koHNormalize: event.currentTarget.checked,
+                      })
+                    }
+                  />
+                  <NumberInput
+                    label={t('admin.content.games.koh.normalize_target')}
+                    min={0.0001}
+                    decimalScale={4}
+                    disabled={disabled || !(challengeInfo.koHNormalize ?? false)}
+                    value={challengeInfo.koHNormalizeTarget ?? 100}
+                    onChange={(value) => {
+                      const number = getInputNumber(value, true)
+                      if (isNaN(number)) return
+                      setChallengeInfo({ ...challengeInfo, koHNormalizeTarget: number })
                     }}
                   />
                 </Group>

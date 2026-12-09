@@ -880,7 +880,8 @@ public class EditController(
         if (res.Type.IsKingOfTheHill())
         {
             var scoring = await kohGameService.UpdateScoringAsync(cId, model.KoHResultType, model.KoHSettlement,
-                model.KoHHighPoints, model.KoHLowPoints, model.KoHDecay, model.KoHRankLimit, token);
+                model.KoHHighPoints, model.KoHLowPoints, model.KoHDecay, model.KoHRankLimit,
+                model.KoHNormalize, model.KoHNormalizeTarget, token);
 
             if (scoring.Status == KoHScoringUpdateStatus.InvalidConfiguration)
                 return BadRequest(

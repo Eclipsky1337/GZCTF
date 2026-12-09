@@ -37,6 +37,10 @@ public class KoHAdminChallengeModel
 
     public int? RankLimit { get; set; }
 
+    public bool Normalize { get; set; }
+
+    public decimal NormalizeTarget { get; set; } = 100m;
+
     public int ConfigVersion { get; set; }
 
     public DateTimeOffset? ReporterUpdatedAt { get; set; }

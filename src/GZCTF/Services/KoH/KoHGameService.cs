@@ -353,7 +353,7 @@ public sealed class KoHGameService(
 
     public async Task<KoHScoringUpdateResult> UpdateScoringAsync(int challengeId, KoHResultType? resultType,
         KoHSettlement? settlement, decimal? highPoints, decimal? lowPoints, decimal? decay, int? rankLimit,
-        CancellationToken token = default)
+        bool? normalize, decimal? normalizeTarget, CancellationToken token = default)
     {
         var state = await EnsureStateAsync(challengeId, token);
         var gameId = await db.GameChallenges
@@ -367,8 +367,11 @@ public sealed class KoHGameService(
         var newLow = lowPoints ?? state.LowPoints;
         var newDecay = decay ?? state.Decay;
         var newRankLimit = rankLimit is 0 ? null : rankLimit ?? state.RankLimit;
+        var newNormalize = normalize ?? state.Normalize;
+        var newNormalizeTarget = normalizeTarget ?? state.NormalizeTarget;
 
-        if (!KoHScoring.IsValidConfiguration(newHigh, newLow, newDecay, newRankLimit))
+        if (!KoHScoring.IsValidConfiguration(newHigh, newLow, newDecay, newRankLimit) ||
+            !KoHScoring.IsValidNormalizationTarget(newNormalizeTarget))
             return new(null, KoHScoringUpdateStatus.InvalidConfiguration);
 
         if ((newResultType != state.ResultType || newSettlement != state.Settlement) &&
@@ -380,7 +383,9 @@ public sealed class KoHGameService(
                       newHigh != state.HighPoints ||
                       newLow != state.LowPoints ||
                       newDecay != state.Decay ||
-                      newRankLimit != state.RankLimit;
+                      newRankLimit != state.RankLimit ||
+                      newNormalize != state.Normalize ||
+                      newNormalizeTarget != state.NormalizeTarget;
 
         if (changed)
         {
@@ -390,6 +395,8 @@ public sealed class KoHGameService(
             state.LowPoints = newLow;
             state.Decay = newDecay;
             state.RankLimit = newRankLimit;
+            state.Normalize = newNormalize;
+            state.NormalizeTarget = newNormalizeTarget;
             state.ConfigVersion++;
             state.UpdatedAt = DateTimeOffset.UtcNow;
 

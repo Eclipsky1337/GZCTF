@@ -10,7 +10,6 @@ import { WithGameTab } from '@Components/WithGameTab'
 import { WithNavBar } from '@Components/WithNavbar'
 import { KoHScoreTimeLine } from '@Components/charts/KoHScoreTimeLine'
 import { ScoreTimeLine } from '@Components/charts/ScoreTimeLine'
-import { TotalScoreTimeLine } from '@Components/charts/TotalScoreTimeLine'
 import { MobileScoreboardTable } from '@Components/mobile/ScoreboardTable'
 import { useIsMobile } from '@Utils/ThemeOverride'
 import { useGameTeamInfo } from '@Hooks/useGame'
@@ -63,10 +62,7 @@ const Scoreboard: FC = () => {
         </Stack>
       )}
       {activeTab === 'total' && (
-        <Stack gap="md">
-          {!isMobile && <TotalScoreTimeLine divisionId={divisionId} />}
-          <TotalScoreboardTable divisionId={divisionId} setDivisionId={setDivisionId} />
-        </Stack>
+        <TotalScoreboardTable divisionId={divisionId} setDivisionId={setDivisionId} />
       )}
     </>
   )

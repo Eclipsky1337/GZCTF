@@ -34,6 +34,8 @@ export interface KoHChallengeInfo {
   category: ChallengeCategory
   resultType: KoHResultType
   settlement: KoHSettlement
+  normalize: boolean
+  normalizeTarget: number
   lastReportAt?: number | null
   lastUnit?: string | null
   lastUnitSequence?: number | null
@@ -151,6 +153,8 @@ export interface KoHAdminChallengeModel {
   lowPoints: number
   decay: number
   rankLimit?: number | null
+  normalize: boolean
+  normalizeTarget: number
   configVersion: number
   reporterUpdatedAt?: number | null
   eligibleCount: number

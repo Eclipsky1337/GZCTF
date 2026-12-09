@@ -761,6 +761,13 @@ namespace GZCTF.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<bool>("Normalize")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("NormalizeTarget")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<string>("ProtectedReporterToken")
                         .IsRequired()
                         .HasColumnType("text");

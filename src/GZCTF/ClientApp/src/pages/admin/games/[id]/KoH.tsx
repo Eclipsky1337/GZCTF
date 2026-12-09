@@ -233,6 +233,7 @@ const GameKoH: FC = () => {
                     <Text size="xs" c="dimmed" mt={2}>
                       H={challenge.highPoints} L={challenge.lowPoints} d={challenge.decay}
                       {challenge.rankLimit ? ` K=${challenge.rankLimit}` : ''}
+                      {challenge.normalize ? ` N=${challenge.normalizeTarget}` : ''}
                     </Text>
                   </Table.Td>
                   <Table.Td>

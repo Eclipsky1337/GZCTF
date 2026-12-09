@@ -61,70 +61,67 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
         </Group>
         <Divider size="sm" color={cateData?.color} />
         <Group wrap="nowrap" justify="space-between" align="center" gap={2}>
+          <Text ta="center" fw="bold" fz="lg" ff="monospace">
+            {challenge.score}&nbsp;pts
+          </Text>
           {challenge.type === ChallengeType.KingOfTheHill ? (
-            <Group gap={4} wrap="nowrap" align="center">
-              <Icon path={mdiCrown} size={1.1} color="var(--mantine-color-violet-6)" />
-              <Text ta="center" fw="bold" fz="lg" ff="monospace">
-                KOH
-              </Text>
+            <Group justify="center" align="center" h={30} pr="xs">
+              <Icon path={mdiCrown} size={1.4} color="var(--mantine-color-violet-6)" />
             </Group>
           ) : (
-            <Text ta="center" fw="bold" fz="lg" ff="monospace">
-              {challenge.score}&nbsp;pts
-            </Text>
-          )}
-          <Stack gap="xs">
-            <Title order={6} ta="center" mt={`calc(${theme.spacing.xs} / 2)`}>
-              <Trans
-                i18nKey={'challenge.content.solved'}
-                values={{
-                  solved: challenge.solved,
-                }}
-              >
-                _
-                <Code fz="sm" fw="bolder" bg="transparent">
+            <Stack gap="xs">
+              <Title order={6} ta="center" mt={`calc(${theme.spacing.xs} / 2)`}>
+                <Trans
+                  i18nKey={'challenge.content.solved'}
+                  values={{
+                    solved: challenge.solved,
+                  }}
+                >
                   _
-                </Code>
-                _
-              </Trans>
-            </Title>
-            <Group justify="center" gap="md" h={20} wrap="nowrap">
-              {challenge.bloods &&
-                challenge.bloods.map((blood, idx) => {
-                  const iconProps = iconMap.get(BloodsTypes[idx])!
-                  return (
-                    <Tooltip.Floating
-                      key={idx}
-                      position="bottom"
-                      multiline
-                      label={
-                        <Stack gap={0}>
-                          <Text fw={500} size="sm">
-                            {blood?.name}
-                          </Text>
-                          <Text fw={500} size="xs" c="dimmed">
-                            {dayjs(blood?.submitTimeUtc).locale(locale).format('SLL LTS')}
-                          </Text>
-                        </Stack>
-                      }
-                    >
-                      <div style={{ position: 'relative', height: 20 }}>
-                        <div className={classes.blood}>
-                          <Icon {...iconProps} />
+                  <Code fz="sm" fw="bolder" bg="transparent">
+                    _
+                  </Code>
+                  _
+                </Trans>
+              </Title>
+              <Group justify="center" gap="md" h={20} wrap="nowrap">
+                {challenge.bloods &&
+                  challenge.bloods.map((blood, idx) => {
+                    const iconProps = iconMap.get(BloodsTypes[idx])!
+                    return (
+                      <Tooltip.Floating
+                        key={idx}
+                        position="bottom"
+                        multiline
+                        label={
+                          <Stack gap={0}>
+                            <Text fw={500} size="sm">
+                              {blood?.name}
+                            </Text>
+                            <Text fw={500} size="xs" c="dimmed">
+                              {dayjs(blood?.submitTimeUtc).locale(locale).format('SLL LTS')}
+                            </Text>
+                          </Stack>
+                        }
+                      >
+                        <div style={{ position: 'relative', height: 20 }}>
+                          <div className={classes.blood}>
+                            <Icon {...iconProps} />
+                          </div>
+                          <Box
+                            className={classes.spike}
+                            data-blood={teamId === blood?.id || undefined}
+                            __vars={{
+                              '--blood-color': colorMap.get(BloodsTypes[idx]),
+                            }}
+                          />
                         </div>
-                        <Box
-                          className={classes.spike}
-                          data-blood={teamId === blood?.id || undefined}
-                          __vars={{
-                            '--blood-color': colorMap.get(BloodsTypes[idx]),
-                          }}
-                        />
-                      </div>
-                    </Tooltip.Floating>
-                  )
-                })}
-            </Group>
-          </Stack>
+                      </Tooltip.Floating>
+                    )
+                  })}
+              </Group>
+            </Stack>
+          )}
         </Group>
       </Stack>
       {cateData && (

@@ -355,6 +355,10 @@ public sealed class KoHAdminService(
         var low = state?.LowPoints ?? 0m;
         var decay = state?.Decay ?? 0.8m;
         var rankLimit = state?.RankLimit;
+        var normalize = state?.Normalize ?? false;
+        var normalizeTarget = state?.NormalizeTarget ?? 100m;
+        var config = new KoHChallengeConfig(resultType, settlement, high, low, decay, rankLimit,
+            normalize, normalizeTarget);
         var cutoff = challenge.DeadlineUtc is { } deadline && deadline < gameEnd ? deadline : gameEnd;
         var health = state?.Container is null ? null : engine.GetHealth(state.Id);
         var reporterSync = state is null ? null : notifier.GetReporterSync(state.Id);
@@ -367,6 +371,8 @@ public sealed class KoHAdminService(
         var effective = challengeReports
             .GroupBy(r => r.UnitId)
             .ToDictionary(g => g.Key, g => g.Max(r => r.Revision));
+
+        var liveFactor = ComputeNormalizationFactor(challengeReports, config, challenge.Id, eligible);
 
         var units = challengeReports.Take(200).Select(report =>
         {
@@ -382,16 +388,21 @@ public sealed class KoHAdminService(
                 Revision = report.Revision,
                 Effective = effective.GetValueOrDefault(report.UnitId) == report.Revision,
                 AcceptedAt = report.AcceptedAt,
-                Results = raws.Select(raw => new KoHAdminResultItem
+                Results = raws.Select(raw =>
                 {
-                    ParticipationId = raw.ParticipationId,
-                    TeamName = participantNames.GetValueOrDefault(raw.ParticipationId),
-                    Rank = raw.Rank,
-                    Score = raw.Score,
-                    Ignored = !counted.ContainsKey(raw.ParticipationId),
-                    Points = counted.TryGetValue(raw.ParticipationId, out var result)
-                        ? PointsFor(result, resultType, high, low, decay, rankLimit)
-                        : 0m
+                    var ignored = !counted.ContainsKey(raw.ParticipationId);
+                    return new KoHAdminResultItem
+                    {
+                        ParticipationId = raw.ParticipationId,
+                        TeamName = participantNames.GetValueOrDefault(raw.ParticipationId),
+                        Rank = raw.Rank,
+                        Score = raw.Score,
+                        Ignored = ignored,
+                        Points = !ignored && counted.TryGetValue(raw.ParticipationId, out var result)
+                            ? ScalePoints(PointsFor(result, resultType, high, low, decay, rankLimit), liveFactor,
+                                normalize)
+                            : 0m
+                    };
                 }).ToList()
             };
         }).ToList();
@@ -409,6 +420,13 @@ public sealed class KoHAdminService(
             .GroupBy(r => r.UnitId)
             .ToDictionary(g => g.Key, g => g.Max(r => r.Revision));
 
+        var testConfig = new KoHChallengeConfig(
+            session?.ResultType ?? resultType,
+            session?.Settlement ?? settlement,
+            high, low, decay, rankLimit, normalize, normalizeTarget);
+        var testFactor = ComputeNormalizationFactor(testReports, testConfig, challenge.Id,
+            session?.Teams.Select(team => team.SyntheticParticipationId).ToHashSet());
+
         var testUnits = testReports.Take(200).Select(report => new KoHAdminUnitModel
         {
             UnitId = report.UnitId,
@@ -424,7 +442,8 @@ public sealed class KoHAdminService(
                     .FirstOrDefault(t => t.SyntheticParticipationId == raw.ParticipationId)?.TeamName,
                 Rank = raw.Rank,
                 Score = raw.Score,
-                Points = PointsFor(raw, report.ResultType, high, low, decay, rankLimit)
+                Points = ScalePoints(PointsFor(raw, report.ResultType, high, low, decay, rankLimit), testFactor,
+                    normalize)
             }).ToList()
         }).ToList();
 
@@ -439,6 +458,8 @@ public sealed class KoHAdminService(
             LowPoints = low,
             Decay = decay,
             RankLimit = rankLimit,
+            Normalize = normalize,
+            NormalizeTarget = normalizeTarget,
             ConfigVersion = state?.ConfigVersion ?? 1,
             ReporterUpdatedAt = state?.ReporterUpdatedAt,
             EligibleCount = eligible.Count,
@@ -497,6 +518,29 @@ public sealed class KoHAdminService(
         state.ContainerId = null;
         state.SpecHash = null;
     }
+
+    private static decimal ComputeNormalizationFactor(IReadOnlyList<ReportRow> reports,
+        KoHChallengeConfig config, int challengeId, IReadOnlySet<int>? allowed = null)
+    {
+        if (!config.Normalize || reports.Count == 0)
+            return 1m;
+
+        var snapshots = reports.Select(r =>
+        {
+            var results = KoHReportReader.Deserialize(r.RawResultsJson);
+            if (allowed is not null)
+                results = results.Where(x => allowed.Contains(x.ParticipationId)).ToList();
+
+            return new KoHReportSnapshot(r.UnitId, r.UnitSequence, r.Revision, r.AcceptedAt, results);
+        }).ToList();
+
+        return KoHStandings.GetNormalizationFactor(new KoHChallengeHistory(challengeId, config, snapshots));
+    }
+
+    private static decimal ScalePoints(decimal points, decimal factor, bool normalize) =>
+        normalize
+            ? KoHScoring.RoundNormalized(points * factor)
+            : KoHScoring.Normalize(points * factor);
 
     private static decimal PointsFor(KoHRawResult result, KoHResultType resultType, decimal high, decimal low,
         decimal decay, int? rankLimit)

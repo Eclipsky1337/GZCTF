@@ -21,6 +21,10 @@ public sealed class KoHScoreboardService(
     private const int MaxTimelinePoints = 200;
     private const int TopTeams = 10;
 
+    // Bump whenever the derived output changes without a data change (e.g. rounding
+    // rules), so client ETags invalidate and cached models are not reused.
+    private const string OutputVersion = "koh-output-v2";
+
     public Task<KoHScoreboardModel> GetScoreboardAsync(Game game, CancellationToken token = default) =>
         cacheHelper.GetOrCreateAsync(logger, CacheKey.KoHScoreboard(game.Id), async options =>
         {
@@ -93,6 +97,8 @@ public sealed class KoHScoreboardService(
                 Category = challenge.Category,
                 ResultType = config.ResultType,
                 Settlement = config.Settlement,
+                Normalize = config.Normalize,
+                NormalizeTarget = config.NormalizeTarget,
                 LastReportAt = standing.LastReportAt,
                 LastUnit = latest?.RoundId,
                 LastUnitSequence = latest?.UnitSequence
@@ -239,6 +245,12 @@ public sealed class KoHScoreboardService(
         // Reports are kept as sent; ineligible teams are dropped here, at read time.
         var eligible = await eligibility.GetEligibleAsync(game.Id, challengeIds, token);
 
+        var teams = await db.Participations.AsNoTracking().IgnoreAutoIncludes()
+            .Where(p => p.GameId == game.Id && p.Status == ParticipationStatus.Accepted)
+            .Include(p => p.Team)
+            .Include(p => p.Division)
+            .ToListAsync(token);
+
         // Highest revision per unit: the only revision that contributes to scores.
         var effective = await QueryReportsAsync(
             db.KoHReports.AsNoTracking()
@@ -332,12 +344,6 @@ public sealed class KoHScoreboardService(
 
         var standings = histories.ToDictionary(h => h.ChallengeId, KoHStandings.Calculate);
 
-        var teams = await db.Participations.AsNoTracking().IgnoreAutoIncludes()
-            .Where(p => p.GameId == game.Id && p.Status == ParticipationStatus.Accepted)
-            .Include(p => p.Team)
-            .Include(p => p.Division)
-            .ToListAsync(token);
-
         var lastByParticipation = new Dictionary<int, DateTimeOffset>();
         foreach (var history in histories)
         foreach (var report in history.Reports)
@@ -365,7 +371,7 @@ public sealed class KoHScoreboardService(
     {
         if (challenge.KoHState is { } state)
             return new(state.ResultType, state.Settlement, state.HighPoints, state.LowPoints,
-                state.Decay, state.RankLimit);
+                state.Decay, state.RankLimit, state.Normalize, state.NormalizeTarget);
 
         var first = reports.FirstOrDefault();
         return first is not null
@@ -473,7 +479,7 @@ public sealed class KoHScoreboardService(
         IReadOnlyList<KoHChallengeHistory> histories, IReadOnlyList<Participation> teams,
         IReadOnlyList<KoHDivisionItem> divisions, IReadOnlyDictionary<int, HashSet<int>> eligible)
     {
-        var builder = new StringBuilder();
+        var builder = new StringBuilder(OutputVersion);
 
         foreach (var challenge in challenges.OrderBy(c => c.Id))
         {
@@ -495,7 +501,9 @@ public sealed class KoHScoreboardService(
                 .Append(config.HighPoints.ToString(CultureInfo.InvariantCulture)).Append('|')
                 .Append(config.LowPoints.ToString(CultureInfo.InvariantCulture)).Append('|')
                 .Append(config.Decay.ToString(CultureInfo.InvariantCulture)).Append('|')
-                .Append(config.RankLimit).Append(';');
+                .Append(config.RankLimit).Append('|')
+                .Append(config.Normalize).Append('|')
+                .Append(config.NormalizeTarget.ToString(CultureInfo.InvariantCulture)).Append(';');
 
             foreach (var report in history.Reports.OrderBy(r => r.ReportId))
                 builder.Append(report.ReportId).Append(':')

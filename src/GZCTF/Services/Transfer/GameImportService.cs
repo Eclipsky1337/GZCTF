@@ -427,7 +427,8 @@ public class GameImportService(
         {
             var koh = transferChallenge.KoH ?? new();
             var update = await kohGameService.UpdateScoringAsync(challenge.Id, koh.ResultType,
-                koh.Settlement, koh.HighPoints, koh.LowPoints, koh.Decay, koh.RankLimit, ct);
+                koh.Settlement, koh.HighPoints, koh.LowPoints, koh.Decay, koh.RankLimit,
+                koh.Normalize, koh.NormalizeTarget, ct);
 
             if (update.Status != KoHScoringUpdateStatus.Success)
                 throw new InvalidOperationException("The imported KoH scoring configuration is invalid");

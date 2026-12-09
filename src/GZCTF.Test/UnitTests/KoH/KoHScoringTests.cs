@@ -70,6 +70,18 @@ public class KoHScoringTests
     }
 
     [Fact]
+    public void Normalization_ValidatesTarget()
+    {
+        Assert.True(KoHScoring.IsValidNormalizationTarget(100m));
+        Assert.True(KoHScoring.IsValidNormalizationTarget(0.0001m));
+
+        Assert.False(KoHScoring.IsValidNormalizationTarget(0m));
+        Assert.False(KoHScoring.IsValidNormalizationTarget(-1m));
+        Assert.False(KoHScoring.IsValidNormalizationTarget(1.00001m));
+        Assert.False(KoHScoring.IsValidNormalizationTarget(KoHScoring.MaxAbsolutePoints + 1));
+    }
+
+    [Fact]
     public void Score_ValidatesRangeAndPrecision()
     {
         Assert.True(KoHScoring.IsValidScore(12.5m));

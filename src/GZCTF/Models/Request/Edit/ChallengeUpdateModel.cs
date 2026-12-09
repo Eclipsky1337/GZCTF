@@ -129,9 +129,21 @@ public class ChallengeUpdateModel
     [Range(0, int.MaxValue)]
     public int? KoHRankLimit { get; set; }
 
+    /// <summary>
+    /// Whether to normalize the final challenge points so the top team scores KoHNormalizeTarget
+    /// </summary>
+    public bool? KoHNormalize { get; set; }
+
+    /// <summary>
+    /// Target points of the top team when normalization is enabled
+    /// </summary>
+    [Range(typeof(decimal), "0.0001", "1000000000")]
+    public decimal? KoHNormalizeTarget { get; set; }
+
     internal bool HasKoHConfiguration =>
         KoHResultType is not null || KoHSettlement is not null || KoHHighPoints is not null ||
-        KoHLowPoints is not null || KoHDecay is not null || KoHRankLimit is not null;
+        KoHLowPoints is not null || KoHDecay is not null || KoHRankLimit is not null ||
+        KoHNormalize is not null || KoHNormalizeTarget is not null;
 
     /// <summary>
     /// Is traffic capture enabled (disabled by default)
